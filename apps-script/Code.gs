@@ -219,25 +219,33 @@ function sendTicketEmail_(cfg, r, to) {
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   // Poster layout, cut into slices so it holds together in every email app (Gmail, Outlook, Apple Mail).
   var B = site + 'brand/';
+  var RULES = ['This is your entrance ticket. Make sure you have it.', 'This is a one-time use.', 'You need to have this at the gate.',
+    'You need to have your ID.', '<span style="color:#d8c870">Sharing the location or this barcode with another person will automatically get you blacklisted.</span>'];
+  var F = 'font-family:Helvetica,Arial,sans-serif;';
   var html =
     '<div style="background:#0d0d0d;padding:0;margin:0">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:600px;background:#0d0d0d;border-collapse:collapse">' +
-    '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-top.jpg" width="600" alt="Lymm · ' + esc(ev) + '" style="display:block;width:600px;height:auto;border:0"></td></tr>' +
+    '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-top.jpg" width="600" height="166" alt="Lymm · ' + esc(ev) + '" style="display:block;width:600px;height:166px;border:0"></td></tr>' +
     '<tr>' +
-    '<td width="298" height="309" valign="middle" align="center" bgcolor="#0d0d0d" background="' + B + 'mail-left.jpg" style="width:250px;height:309px;padding:0 12px 0 36px;background:#0d0d0d url(' + B + 'mail-left.jpg) center / cover no-repeat;font-family:Helvetica,Arial,sans-serif;text-align:center">' +
-    '<div style="background:#dccfb4;padding:6px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="170" height="170" style="display:block;width:170px;height:170px;border:0"></div>' +
-    '<div style="font-size:17px;font-weight:800;color:#dccfb4;margin-top:10px;line-height:1.15">' + esc(name) + '</div>' +
-    '<div style="font-family:Menlo,Consolas,monospace;font-size:11px;letter-spacing:2px;color:#a89d88;margin-top:4px">' + esc(code) + '</div>' +
+    '<td width="298" height="536" valign="top" bgcolor="#0d0d0d" background="' + B + 'mail-left.jpg" style="width:298px;height:536px;padding:0;background:#0d0d0d url(' + B + 'mail-left.jpg) top left / 298px 536px no-repeat">' +
+      '<table role="presentation" width="298" cellpadding="0" cellspacing="0" border="0" style="width:298px;border-collapse:collapse">' +
+      '<tr><td height="300" valign="top" style="height:300px;padding:4px 10px 0 36px;' + F + 'font-size:13px;line-height:1.35;font-weight:700;color:#dccfb4">' +
+        RULES.map(function (t) { return '<div style="margin:0 0 7px">' + t + '</div>'; }).join('') + '</td></tr>' +
+      '<tr><td height="236" valign="top" align="center" style="height:236px;padding:0 20px 0 36px;' + F + 'text-align:center">' +
+        '<div style="background:#dccfb4;padding:6px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="150" height="150" style="display:block;width:150px;height:150px;border:0"></div>' +
+        '<div style="font-size:16px;font-weight:800;color:#dccfb4;margin-top:9px;line-height:1.15">' + esc(name) + '</div>' +
+        '<div style="font-family:Menlo,Consolas,monospace;font-size:11px;letter-spacing:2px;color:#a89d88;margin-top:3px">' + esc(code) + '</div>' +
+      '</td></tr></table>' +
     '</td>' +
-    '<td width="302" style="width:302px;padding:0;line-height:0"><img src="' + B + 'mail-eye.jpg" width="302" height="309" alt="" style="display:block;width:302px;height:309px;border:0"></td>' +
+    '<td width="302" style="width:302px;padding:0;line-height:0"><img src="' + B + 'mail-eye.jpg" width="302" height="536" alt="" style="display:block;width:302px;height:536px;border:0"></td>' +
     '</tr>' +
-    '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-bottom.jpg" width="600" alt="Riyadh" style="display:block;width:600px;height:auto;border:0"></td></tr>' +
-    '<tr><td colspan="2" style="padding:22px 24px 30px;font-family:Helvetica,Arial,sans-serif;color:#dccfb4;font-size:15px;line-height:1.55">' +
+    '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-bottom.jpg" width="600" height="98" alt="Riyadh" style="display:block;width:600px;height:98px;border:0"></td></tr>' +
+    '<tr><td colspan="2" style="padding:22px 24px 30px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
     'Hi ' + esc(first) + ', you\'re on the list for ' + esc(ev) + (cfg['Event dates'] ? ' (' + esc(cfg['Event dates']) + ')' : '') + '.<br>' +
-    '<b style="color:#d8c870">Screenshot this email.</b> There may be no signal at the entrance. Show the code at the gate. It works once, so don\'t share it.' +
+    '<b style="color:#d8c870">Screenshot this email.</b> There may be no signal at the entrance.' +
     (link ? '<br><br><a href="' + link + '" style="color:#dccfb4">Open your ticket in the browser</a>' : '') +
     '</td></tr></table></div>';
-  var plain = 'Hi ' + first + ', you\'re on the list for ' + ev + '.\nYour entry code: ' + code + '\n' + (link ? 'Your ticket: ' + link + '\n' : '') + 'Screenshot it, there may be no signal at the entrance.';
+  var plain = 'Hi ' + first + ', you\'re on the list for ' + ev + '.\nYour entry code: ' + code + '\n' + (link ? 'Your ticket: ' + link + '\n' : '') + '\n' + RULES.map(function (t) { return '- ' + t.replace(/<[^>]+>/g, ''); }).join('\n') + '\n\nScreenshot it, there may be no signal at the entrance.';
   var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
   if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];
   var from = String(cfg['Send from address'] || '').trim().toLowerCase();

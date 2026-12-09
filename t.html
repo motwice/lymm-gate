@@ -15,12 +15,15 @@
   /* The poster is the ticket. Positions are % of the artwork (1086 x 1448). */
   .poster { position: relative; width: 100%; aspect-ratio: 1086 / 1448; background: #0d0d0d url("brand/poster.jpg") center / 100% 100% no-repeat; container-type: inline-size; }
   .slot { position: absolute; left: 8.3%; width: 37%; display: flex; flex-direction: column; align-items: center; text-align: center; }
-  .qr { top: 31.5%; background: var(--paper); padding: 2.6cqw; box-sizing: border-box; box-shadow: 0 1.5cqw 4cqw rgba(0,0,0,.6); transform: rotate(-1.5deg); }
+  .rules { top: 19.4%; width: 47%; align-items: flex-start; text-align: left; gap: 1.1cqw; margin: 0; padding: 0; list-style: none; }
+  .rules li { font-family: var(--display); font-size: 3cqw; line-height: 1.15; color: var(--paper); text-shadow: .3cqw .4cqw 0 rgba(0,0,0,.8); }
+  .rules li.warn { color: var(--yellow); }
+  .qr { top: 61.6%; width: 27.5%; left: 13%; background: var(--paper); padding: 2.6cqw; box-sizing: border-box; box-shadow: 0 1.5cqw 4cqw rgba(0,0,0,.6); transform: rotate(-1.5deg); }
   .qr svg { width: 100%; height: auto; display: block; }
-  .who { top: 61%; gap: 1.6cqw; }
-  .name { font-family: var(--display); font-size: 6.4cqw; line-height: 1.05; color: var(--paper); text-shadow: .4cqw .5cqw 0 rgba(0,0,0,.8); }
-  .name.long { font-size: 5cqw; }
-  .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 3.2cqw; letter-spacing: .5cqw; color: var(--paper-dim); }
+  .who { top: 83.6%; gap: .8cqw; }
+  .name { font-family: var(--display); font-size: 4.6cqw; line-height: 1.05; color: var(--paper); text-shadow: .4cqw .5cqw 0 rgba(0,0,0,.8); }
+  .name.long { font-size: 3.8cqw; }
+  .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 2.6cqw; letter-spacing: .5cqw; color: var(--paper-dim); }
   .note { margin: 16px; font-size: 15px; line-height: 1.5; background: rgba(93,129,120,.18); border-left: 4px solid var(--teal); padding: 14px 16px; }
   .note b { color: var(--yellow); }
   .bad { color: #e0666b; padding: 40px 20px; font-size: 18px; text-align: center; display: none; }
@@ -30,10 +33,17 @@
 <div class="wrap">
   <div id="ticket">
     <div class="poster" role="img" aria-label="Lymm NYE Marathon ticket">
+      <ul class="slot rules">
+        <li>This is your entrance ticket. Make sure you have it.</li>
+        <li>This is a one-time use.</li>
+        <li>You need to have this at the gate.</li>
+        <li>You need to have your ID.</li>
+        <li class="warn">Sharing the location or this barcode with another person will automatically get you blacklisted.</li>
+      </ul>
       <div class="slot qr" id="qr"></div>
       <div class="slot who"><div class="name" id="name"></div><div class="code" id="code"></div></div>
     </div>
-    <div class="note"><b>Screenshot this now.</b> There may be no signal at the entrance. Show the code at the gate. It's personal and works once, so don't share it.</div>
+    <div class="note"><b>Screenshot this now.</b> There may be no signal at the entrance.</div>
   </div>
   <div class="bad" id="bad">This ticket link is incomplete. Open the full link you were sent.</div>
 </div>
