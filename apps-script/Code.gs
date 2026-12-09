@@ -24,7 +24,7 @@ var SETTINGS = [
   ['Paid column', 'Paid', 'Column title. Leave empty if payment is not tracked'],
   ['Yes values', 'yes, y, true, approved, paid, done, ✓, ✅, 1', 'What counts as yes in the Approved and Paid columns'],
   ['Code prefix', 'LYM', 'Start of every ticket code'],
-  ['Site link', '', 'Address of the gate website, ending with /'],
+  ['Site link', 'https://motwice.github.io/lymm-gate/', 'Address of the gate website, ending with /'],
   ['Event name', 'NYE Marathon', 'Used in the WhatsApp message'],
   ['WhatsApp message', 'Hi {first}, you\'re on the list for {event}. This is your personal entry code, show it at the gate and take a screenshot in case there\'s no signal: {link}', 'Text sent with each ticket. {first}, {name}, {event}, {link} are filled in']
 ];
