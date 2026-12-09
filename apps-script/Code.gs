@@ -229,8 +229,8 @@ function sendTicketEmail_(cfg, r, to) {
     '<tr>' +
     '<td width="298" height="536" valign="top" bgcolor="#0d0d0d" background="' + B + 'mail-left.jpg" style="width:298px;height:536px;padding:0;background:#0d0d0d url(' + B + 'mail-left.jpg) top left / 298px 536px no-repeat">' +
       '<table role="presentation" width="298" cellpadding="0" cellspacing="0" border="0" style="width:298px;border-collapse:collapse">' +
-      '<tr><td height="300" valign="top" style="height:300px;padding:4px 10px 0 36px;' + F + 'font-size:13px;line-height:1.35;font-weight:700;color:#dccfb4">' +
-        RULES.map(function (t) { return '<div style="margin:0 0 7px">' + t + '</div>'; }).join('') + '</td></tr>' +
+      '<tr><td height="300" valign="middle" style="height:280px;padding:0 10px 20px 36px;line-height:0">' +
+        '<img src="' + B + 'mail-rules.png" width="254" height="191" alt="' + esc(RULES.map(function (t) { return t.replace(/<[^>]+>/g, ''); }).join(' ')) + '" style="display:block;width:254px;height:191px;border:0"></td></tr>' +
       '<tr><td height="236" valign="top" align="center" style="height:236px;padding:0 20px 0 36px;' + F + 'text-align:center">' +
         '<div style="background:#dccfb4;padding:6px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="150" height="150" style="display:block;width:150px;height:150px;border:0"></div>' +
         '<div style="font-size:16px;font-weight:800;color:#dccfb4;margin-top:9px;line-height:1.15">' + esc(name) + '</div>' +
