@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Gate">
+<meta name="robots" content="noindex">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="app.css">
+<title>Gate</title>
+</head>
+<body>
+
+<!-- Setup: gate name + PIN -->
+<section id="setup" class="setup hidden">
+  <h1 id="evName">Gate</h1>
+  <p>Sign in once. After that the guest list is saved on this phone and scanning works with no signal.</p>
+  <div class="field"><label for="gateIn">Your name or gate</label><input id="gateIn" autocomplete="off" placeholder="e.g. Khaled, Gate 1"></div>
+  <div class="field"><label for="pinIn">Gate PIN</label><input id="pinIn" inputmode="numeric" type="password" autocomplete="off"></div>
+  <div class="err" id="setupErr"></div>
+  <button class="big" id="setupGo">Start</button>
+</section>
+
+<!-- Main -->
+<section id="main" class="hidden" style="flex:1;display:flex;flex-direction:column;min-height:0">
+  <div class="top">
+    <div class="count"><span id="cIn">0</span> <small>/ <span id="cAll">0</span> in</small></div>
+    <div class="sp"></div>
+    <div class="net" id="net"><span class="dot" id="netDot"></span><span id="netTxt">Online</span></div>
+    <button class="iconbtn" id="menuBtn" aria-label="Menu">☰</button>
+  </div>
+  <div class="tabs">
+    <button id="tabScan" class="on">Scan</button>
+    <button id="tabFind">Find by name</button>
+  </div>
+  <div class="scan" id="scanView">
+    <video id="video" playsinline muted></video>
+    <div class="frame"><div></div></div>
+    <div class="hint">Point at the guest's QR code</div>
+    <div class="camstart hidden" id="camStart">
+      <div id="camMsg">Camera is off</div>
+      <button class="big" id="camBtn">Turn on camera</button>
+    </div>
+  </div>
+  <div class="search hidden" id="findView">
+    <input id="q" placeholder="Name, phone or code" autocomplete="off" autocorrect="off" spellcheck="false">
+    <div class="list" id="list"></div>
+  </div>
+</section>
+
+<!-- Scan result -->
+<div class="result hidden" id="result">
+  <div class="icon" id="rIcon"></div>
+  <div class="title" id="rTitle"></div>
+  <div class="name" id="rName"></div>
+  <div class="sub" id="rSub"></div>
+  <div class="actions" id="rActions"></div>
+</div>
+
+<!-- Menu -->
+<div class="menu hidden" id="menu">
+  <div class="sheet">
+    <div class="line" id="mGate"></div>
+    <div class="line" id="mSync"></div>
+    <button id="mSyncNow">Sync now</button>
+    <button id="mSound">Sound: on</button>
+    <button id="mOut" class="danger">Sign out of this phone</button>
+    <button id="mClose">Close</button>
+  </div>
+</div>
+
+<script src="config.js"></script>
+<script src="jsqr.js"></script>
+<script src="gate.js"></script>
+</body>
+</html>

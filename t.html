@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0b0c">
+<meta name="robots" content="noindex">
+<title>Your ticket</title>
+<style>
+  :root { --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  html, body { margin: 0; min-height: 100%; background: #0b0b0c; color: #f3f3f4; font-family: var(--font); }
+  .wrap { max-width: 420px; margin: 0 auto; padding: 28px 22px 40px; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; }
+  .org { color: #9a9aa3; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; }
+  h1 { margin: 2px 0 0; font-size: 34px; text-transform: uppercase; letter-spacing: .02em; }
+  .dates { color: #9a9aa3; margin-bottom: 18px; }
+  .qr { background: #fff; padding: 18px; border-radius: 18px; width: 100%; max-width: 320px; box-sizing: border-box; }
+  .qr svg, .qr img { width: 100%; height: auto; display: block; }
+  .name { font-size: 26px; font-weight: 800; margin-top: 16px; }
+  .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 18px; letter-spacing: .12em; color: #c9c9cf; }
+  .note { color: #9a9aa3; font-size: 15px; line-height: 1.45; margin-top: 18px; background: #17171a; border-radius: 12px; padding: 14px 16px; }
+  .bad { color: #e5383b; margin-top: 40px; font-size: 18px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="org" id="org"></div>
+  <h1 id="ev"></h1>
+  <div class="dates" id="dates"></div>
+  <div id="ticket">
+    <div class="qr" id="qr"></div>
+    <div class="name" id="name"></div>
+    <div class="code" id="code"></div>
+    <div class="note">Show this code at the gate. <b>Take a screenshot now</b>, because there may be no signal at the entrance.<br>This ticket is personal. Don't share it: it works only once.</div>
+  </div>
+  <div class="bad" id="bad" style="display:none">This ticket link is incomplete. Open the full link you were sent.</div>
+</div>
+<script src="config.js"></script>
+<script src="qrcode.js"></script>
+<script src="ticket.js"></script>
+</body>
+</html>
