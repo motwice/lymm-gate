@@ -217,19 +217,26 @@ function sendTicketEmail_(cfg, r, to) {
   var gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(8, 3).split(',')[1]), 'image/gif', 'ticket-qr.gif');
   var site = String(cfg['Site link'] || ''); if (site && site.slice(-1) !== '/') site += '/';
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  // Poster layout, cut into slices so it holds together in every email app (Gmail, Outlook, Apple Mail).
+  var B = site + 'brand/';
   var html =
-    '<div style="background:#1a1a19;padding:28px 16px;font-family:Helvetica,Arial,sans-serif;color:#dccfb4;text-align:center">' +
-    (site ? '<img src="' + site + 'brand/logo.png" alt="Lymm" width="140" style="width:140px;height:auto;margin-bottom:12px">' : '') +
-    '<div style="font-size:28px;font-weight:800;margin:0 0 4px">' + esc(ev) + '</div>' +
-    '<div style="display:inline-block;background:#5d8178;color:#f2ead8;font-weight:700;padding:8px 16px;margin:8px 0 20px">' + esc(cfg['Event dates'] || '') + '</div>' +
-    '<div style="font-size:17px;margin-bottom:18px">Hi ' + esc(first) + ', you\'re on the list. This is your personal entry code.</div>' +
-    '<div style="background:#ffffff;display:inline-block;padding:12px;border-radius:6px"><img src="cid:qr" alt="' + esc(code) + '" width="240" height="240" style="display:block;width:240px;height:240px"></div>' +
-    '<div style="font-size:22px;font-weight:800;margin-top:16px">' + esc(name) + '</div>' +
-    '<div style="font-family:Menlo,Consolas,monospace;letter-spacing:3px;color:#a89d88;margin-top:4px">' + esc(code) + '</div>' +
-    '<div style="margin:22px auto 0;max-width:380px;text-align:left;font-size:14px;line-height:1.5;border-left:4px solid #5d8178;padding:10px 14px;background:#262b29">' +
-    '<b style="color:#d8c870">Screenshot this email.</b> There may be no signal at the entrance. Show the code at the gate. It works once, so don\'t share it.</div>' +
-    (link ? '<div style="margin-top:20px"><a href="' + link + '" style="color:#dccfb4">Open your ticket in the browser</a></div>' : '') +
-    '</div>';
+    '<div style="background:#0d0d0d;padding:0;margin:0">' +
+    '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:600px;background:#0d0d0d;border-collapse:collapse">' +
+    '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-top.jpg" width="600" alt="Lymm · ' + esc(ev) + '" style="display:block;width:600px;height:auto;border:0"></td></tr>' +
+    '<tr>' +
+    '<td width="298" height="309" valign="middle" align="center" bgcolor="#0d0d0d" background="' + B + 'mail-left.jpg" style="width:250px;height:309px;padding:0 12px 0 36px;background:#0d0d0d url(' + B + 'mail-left.jpg) center / cover no-repeat;font-family:Helvetica,Arial,sans-serif;text-align:center">' +
+    '<div style="background:#dccfb4;padding:6px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="170" height="170" style="display:block;width:170px;height:170px;border:0"></div>' +
+    '<div style="font-size:17px;font-weight:800;color:#dccfb4;margin-top:10px;line-height:1.15">' + esc(name) + '</div>' +
+    '<div style="font-family:Menlo,Consolas,monospace;font-size:11px;letter-spacing:2px;color:#a89d88;margin-top:4px">' + esc(code) + '</div>' +
+    '</td>' +
+    '<td width="302" style="width:302px;padding:0;line-height:0"><img src="' + B + 'mail-eye.jpg" width="302" height="309" alt="" style="display:block;width:302px;height:309px;border:0"></td>' +
+    '</tr>' +
+    '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-bottom.jpg" width="600" alt="Riyadh" style="display:block;width:600px;height:auto;border:0"></td></tr>' +
+    '<tr><td colspan="2" style="padding:22px 24px 30px;font-family:Helvetica,Arial,sans-serif;color:#dccfb4;font-size:15px;line-height:1.55">' +
+    'Hi ' + esc(first) + ', you\'re on the list for ' + esc(ev) + (cfg['Event dates'] ? ' (' + esc(cfg['Event dates']) + ')' : '') + '.<br>' +
+    '<b style="color:#d8c870">Screenshot this email.</b> There may be no signal at the entrance. Show the code at the gate. It works once, so don\'t share it.' +
+    (link ? '<br><br><a href="' + link + '" style="color:#dccfb4">Open your ticket in the browser</a>' : '') +
+    '</td></tr></table></div>';
   var plain = 'Hi ' + first + ', you\'re on the list for ' + ev + '.\nYour entry code: ' + code + '\n' + (link ? 'Your ticket: ' + link + '\n' : '') + 'Screenshot it, there may be no signal at the entrance.';
   var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
   if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];

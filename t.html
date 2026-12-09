@@ -3,37 +3,37 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#1a1a19">
+<meta name="theme-color" content="#0d0d0d">
 <meta name="robots" content="noindex">
 <link rel="preload" href="brand/display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="brand/poster.jpg" as="image">
 <link rel="stylesheet" href="brand/brand.css">
 <title>Your ticket</title>
 <style>
-  html, body { margin: 0; min-height: 100%; color: var(--paper); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  .wrap { max-width: 420px; margin: 0 auto; padding: 26px 22px 40px; display: flex; flex-direction: column; align-items: center; text-align: center; }
-  .logo { width: 150px; height: auto; margin-bottom: 14px; }
-  h1 { font-family: var(--display); font-weight: 400; font-size: 46px; line-height: .95; margin: 0; letter-spacing: .01em; }
-  .band { background: var(--teal); color: var(--paper); font-family: var(--display); font-size: 21px; padding: 14px 26px 12px; margin: 14px 0 22px; transform: rotate(-2deg); }
-  #ticket { width: 100%; display: flex; flex-direction: column; align-items: center; }
-  .qr { margin: 0 auto; background: var(--paper); padding: 16px; width: 100%; max-width: 300px; box-sizing: border-box; border-radius: 6px; box-shadow: 0 10px 30px rgba(0,0,0,.5); }
+  html, body { margin: 0; min-height: 100%; background: #0d0d0d; color: var(--paper); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  .wrap { max-width: 480px; margin: 0 auto; }
+  /* The poster is the ticket. Positions are % of the artwork (1086 x 1448). */
+  .poster { position: relative; width: 100%; aspect-ratio: 1086 / 1448; background: #0d0d0d url("brand/poster.jpg") center / 100% 100% no-repeat; container-type: inline-size; }
+  .slot { position: absolute; left: 8.3%; width: 37%; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .qr { top: 31.5%; background: var(--paper); padding: 2.6cqw; box-sizing: border-box; box-shadow: 0 1.5cqw 4cqw rgba(0,0,0,.6); transform: rotate(-1.5deg); }
   .qr svg { width: 100%; height: auto; display: block; }
-  .name { font-family: var(--display); font-size: 32px; line-height: 1.05; margin-top: 20px; }
-  .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 16px; letter-spacing: .18em; color: var(--paper-dim); margin-top: 6px; }
-  .note { font-size: 15px; line-height: 1.5; margin-top: 22px; background: rgba(93,129,120,.18); border-left: 4px solid var(--teal); padding: 14px 16px; text-align: left; color: var(--paper); }
+  .who { top: 61%; gap: 1.6cqw; }
+  .name { font-family: var(--display); font-size: 6.4cqw; line-height: 1.05; color: var(--paper); text-shadow: .4cqw .5cqw 0 rgba(0,0,0,.8); }
+  .name.long { font-size: 5cqw; }
+  .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 3.2cqw; letter-spacing: .5cqw; color: var(--paper-dim); }
+  .note { margin: 16px; font-size: 15px; line-height: 1.5; background: rgba(93,129,120,.18); border-left: 4px solid var(--teal); padding: 14px 16px; }
   .note b { color: var(--yellow); }
-  .bad { color: #e0666b; margin-top: 30px; font-size: 18px; display: none; }
+  .bad { color: #e0666b; padding: 40px 20px; font-size: 18px; text-align: center; display: none; }
 </style>
 </head>
-<body class="grain">
+<body>
 <div class="wrap">
-  <img class="logo" src="brand/logo.png" alt="Lymm">
-  <h1 id="ev"></h1>
-  <div class="band torn" id="dates"></div>
   <div id="ticket">
-    <div class="qr" id="qr"></div>
-    <div class="name" id="name"></div>
-    <div class="code" id="code"></div>
-    <div class="note"><b>Screenshot this now.</b> There may be no signal at the entrance. Show the code at the gate.<br>It's personal and works once, so don't share it.</div>
+    <div class="poster" role="img" aria-label="Lymm NYE Marathon ticket">
+      <div class="slot qr" id="qr"></div>
+      <div class="slot who"><div class="name" id="name"></div><div class="code" id="code"></div></div>
+    </div>
+    <div class="note"><b>Screenshot this now.</b> There may be no signal at the entrance. Show the code at the gate. It's personal and works once, so don't share it.</div>
   </div>
   <div class="bad" id="bad">This ticket link is incomplete. Open the full link you were sent.</div>
 </div>
