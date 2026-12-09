@@ -1,0 +1,397 @@
+/**
+ * Lymm Gate: Google Sheet backend.
+ * Paste this whole file into Extensions > Apps Script of the gate Google Sheet, then Deploy > New deployment > Web app.
+ *
+ * Tabs it uses (created automatically):
+ *   Guests     one row per guest. The gate phones read this.
+ *   Check-ins  a log of every scan from every phone, never edited.
+ *   Settings   where Lymm's sheet is, and which columns mean what.
+ */
+
+var TZ = 'Asia/Riyadh';
+var GUEST_HEADERS = ['Code', 'Name', 'Phone', 'Type', 'Approved', 'Paid', 'Gate status', 'Checked in', 'Checked in by',
+  'Ticket link', 'WhatsApp link', 'Notes', 'Source key', 'In (ms)', 'Email', 'Ticket emailed'];
+var G = {}; GUEST_HEADERS.forEach(function (h, i) { G[h] = i; });
+var LOG_HEADERS = ['Received', 'Scanned', 'Code', 'Name', 'Gate', 'Action', 'Result', 'Event id'];
+var SETTINGS = [
+  ['Lymm sheet link', '', 'Paste the link to Lymm\'s guest sheet (read only, this app never writes to it)'],
+  ['Lymm sheet tab', '', 'Tab name in Lymm\'s sheet. Leave empty to use the first tab'],
+  ['Header row', '1', 'Row number of the column titles in Lymm\'s sheet'],
+  ['Name column', 'Name', 'Column title in Lymm\'s sheet (or two titles joined with +, e.g. First name+Last name)'],
+  ['Phone column', 'Phone', 'Column title in Lymm\'s sheet'],
+  ['Email column', 'Email', 'Column title in Lymm\'s sheet. Needed for ticket emails'],
+  ['Type column', '', 'Optional, e.g. Guest / Artist / Crew / Plus one'],
+  ['Approved column', 'Approved', 'Column title. Leave empty if everyone on the sheet is approved'],
+  ['Paid column', 'Paid', 'Column title. Leave empty if payment is not tracked'],
+  ['Yes values', 'yes, y, true, approved, paid, done, ✓, ✅, 1', 'What counts as yes in the Approved and Paid columns'],
+  ['Code prefix', 'LYM', 'Start of every ticket code'],
+  ['Site link', 'https://motwice.github.io/lymm-gate/', 'Address of the gate website, ending with /'],
+  ['Event name', 'NYE Marathon', 'Used in the WhatsApp message and email'],
+  ['Event dates', '1 – 3 Jan 2027 · Riyadh', 'Shown in the ticket email'],
+  ['Email tickets', 'Off', 'On = every Ready guest with an email gets their ticket automatically, once. Off = nothing is emailed'],
+  ['Email sender name', 'Lymm', 'Name guests see as the sender'],
+  ['Send from address', '', 'Optional. Lymm\'s address, only if it is set up in this Gmail under Settings > Accounts > Send mail as. Empty = sends from this Google account'],
+  ['Reply-to address', '', 'Where guest replies go, e.g. Lymm\'s email'],
+  ['Email subject', 'Your ticket for {event}', 'Subject line. {first}, {name}, {event} are filled in'],
+  ['WhatsApp message', 'Hi {first}, you\'re on the list for {event}. This is your personal entry code, show it at the gate and take a screenshot in case there\'s no signal: {link}', 'Text sent with each ticket. {first}, {name}, {event}, {link} are filled in']
+];
+
+/* ---------------- Menu ---------------- */
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('Gate')
+    .addItem('1. Set up this sheet', 'setup')
+    .addItem('2. Set or change the gate PIN', 'setPin')
+    .addItem('3. Import / update guests from Lymm\'s sheet', 'importGuests')
+    .addSeparator()
+    .addItem('Send me a test ticket email', 'sendTestEmail')
+    .addItem('Send ticket emails now', 'sendTicketsNow')
+    .addItem('Turn on automatic updates (every 10 min)', 'autoOn')
+    .addItem('Turn off automatic updates', 'autoOff')
+    .addSeparator()
+    .addItem('Show check-in totals', 'showTotals')
+    .addToUi();
+}
+
+function setup() {
+  var ss = SpreadsheetApp.getActive();
+  ss.setSpreadsheetTimeZone(TZ);
+  var g = sheet_('Guests', GUEST_HEADERS);
+  g.getRange(1, 1, 1, GUEST_HEADERS.length).setValues([GUEST_HEADERS]).setFontWeight('bold');
+  g.hideColumns(G['Source key'] + 1, 2);
+  sheet_('Check-ins', LOG_HEADERS);
+  var s = ss.getSheetByName('Settings');
+  if (!s) {
+    s = ss.insertSheet('Settings');
+    s.getRange(1, 1, 1, 3).setValues([['Setting', 'Value', 'What it is']]).setFontWeight('bold');
+    s.getRange(2, 1, SETTINGS.length, 3).setValues(SETTINGS);
+    s.setColumnWidth(1, 170); s.setColumnWidth(2, 380); s.setColumnWidth(3, 460);
+    s.getRange(2, 2, SETTINGS.length, 1).setNumberFormat('@');
+  }
+  else addMissingSettings_(s);
+  var def = ss.getSheetByName('Sheet1'); if (def && def.getLastRow() === 0 && ss.getSheets().length > 1) ss.deleteSheet(def);
+  toast_('Sheet is ready. Next: Gate > Set the gate PIN.');
+}
+
+function setPin() {
+  var ui = SpreadsheetApp.getUi();
+  var r = ui.prompt('Gate PIN', 'Choose a PIN for security to sign in on their phones (at least 4 digits). Changing it signs every phone out.', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK) return;
+  var pin = r.getResponseText().trim();
+  if (pin.length < 4) { ui.alert('Use at least 4 characters.'); return; }
+  PropertiesService.getScriptProperties().setProperty('GATE_PIN', pin);
+  toast_('PIN saved.');
+}
+
+// When Approved, Paid or Notes are changed by hand in Guests, refresh that row's status and links.
+function onEdit(e) {
+  var s = e.range.getSheet(); if (s.getName() !== 'Guests' || e.range.getRow() < 2) return;
+  var c = e.range.getColumn(), watch = [G['Name'], G['Phone'], G['Approved'], G['Paid'], G['Notes']].map(function (x) { return x + 1; });
+  var last = c + e.range.getNumColumns() - 1;
+  if (!watch.some(function (w) { return w >= c && w <= last; })) return;
+  var cfg = settings_(), rg = s.getRange(e.range.getRow(), 1, e.range.getNumRows(), GUEST_HEADERS.length), rows = rg.getValues();
+  rows.forEach(function (r) { if (r[G['Code']]) fillLinks_(r, cfg); });
+  rg.setValues(rows);
+}
+
+/* ---------------- Import from Lymm's sheet (read only) ---------------- */
+function importGuests() {
+  var cfg = settings_();
+  if (!cfg['Lymm sheet link']) throw new Error('Paste the link to Lymm\'s guest sheet in the Settings tab first.');
+  var src = SpreadsheetApp.openByUrl(cfg['Lymm sheet link']);
+  var tab = cfg['Lymm sheet tab'] ? src.getSheetByName(cfg['Lymm sheet tab']) : src.getSheets()[0];
+  if (!tab) throw new Error('Tab "' + cfg['Lymm sheet tab'] + '" not found in Lymm\'s sheet.');
+  var values = tab.getDataRange().getDisplayValues();
+  var hr = Math.max(1, parseInt(cfg['Header row'], 10) || 1) - 1;
+  var head = values[hr].map(function (h) { return String(h).trim().toLowerCase(); });
+  function col(title, required) {
+    if (!title) return null;
+    var parts = String(title).split('+').map(function (t) {
+      var i = head.indexOf(t.trim().toLowerCase());
+      if (i < 0 && required) throw new Error('Column "' + t.trim() + '" not found in Lymm\'s sheet. Columns there: ' + values[hr].filter(String).join(', '));
+      return i;
+    }).filter(function (i) { return i >= 0; });
+    return parts.length ? parts : null;
+  }
+  var cName = col(cfg['Name column'], true), cPhone = col(cfg['Phone column'], false), cType = col(cfg['Type column'], false);
+  var cEmail = col(cfg['Email column'], false);
+  var cAppr = col(cfg['Approved column'], true), cPaid = col(cfg['Paid column'], true);
+  var yes = String(cfg['Yes values'] || '').toLowerCase().split(',').map(function (s) { return s.trim(); }).filter(String);
+  function get(row, cols) { return cols ? cols.map(function (i) { return String(row[i] || '').trim(); }).filter(String).join(' ') : ''; }
+  function isYes(v) { v = String(v).trim().toLowerCase(); return yes.indexOf(v) >= 0; }
+
+  var lock = LockService.getScriptLock(); lock.waitLock(30000);
+  try {
+    var gs = SpreadsheetApp.getActive().getSheetByName('Guests');
+    var data = gs.getLastRow() > 1 ? gs.getRange(2, 1, gs.getLastRow() - 1, GUEST_HEADERS.length).getValues() : [];
+    var byKey = {}, codes = {};
+    data.forEach(function (r, i) { if (r[G['Source key']]) byKey[r[G['Source key']]] = i; codes[r[G['Code']]] = 1; });
+    var seen = {}, added = 0, updated = 0;
+    for (var i = hr + 1; i < values.length; i++) {
+      var row = values[i], name = get(row, cName);
+      if (!name) continue;
+      var phone = get(row, cPhone), key = phone ? 'p:' + intlPhone_(phone) : 'n:' + name.toLowerCase();
+      if (seen[key]) key += '#' + i; // same phone twice: keep both
+      seen[key] = 1;
+      var appr = cAppr ? isYes(get(row, cAppr)) : true, paid = cPaid ? isYes(get(row, cPaid)) : true;
+      var idx = byKey[key], r;
+      if (idx == null) {
+        r = GUEST_HEADERS.map(function () { return ''; });
+        r[G['Code']] = newCode_(cfg['Code prefix'] || 'LYM', codes);
+        r[G['Source key']] = key;
+        data.push(r); byKey[key] = data.length - 1; added++;
+      } else { r = data[idx]; updated++; }
+      r[G['Name']] = name; r[G['Phone']] = phone; r[G['Type']] = get(row, cType);
+      if (cEmail) r[G['Email']] = get(row, cEmail).replace(/\s/g, '').toLowerCase();
+      r[G['Approved']] = appr ? 'Yes' : 'No'; r[G['Paid']] = paid ? 'Yes' : 'No';
+      if (String(r[G['Notes']]).indexOf('Removed from Lymm sheet') === 0) r[G['Notes']] = '';
+    }
+    var removed = 0;
+    data.forEach(function (r) {
+      if (r[G['Source key']] && !seen[r[G['Source key']]] && String(r[G['Notes']]).indexOf('Removed from Lymm sheet') !== 0) {
+        r[G['Notes']] = 'Removed from Lymm sheet'; removed++;
+      }
+    });
+    data.forEach(function (r) { fillLinks_(r, cfg); });
+    if (data.length) {
+      gs.getRange(2, 1, data.length, GUEST_HEADERS.length).setValues(data);
+      gs.getRange(2, G['Phone'] + 1, data.length, 1).setNumberFormat('@');
+    }
+  } finally { lock.releaseLock(); }
+  var mailed = String(cfg['Email tickets']).toLowerCase() === 'on' ? sendTickets_(cfg) : null;
+  var msg = added + ' new, ' + updated + ' updated' + (removed ? ', ' + removed + ' no longer on Lymm\'s sheet (kept, marked in Notes)' : '') + '.'
+    + (mailed ? ' ' + mailed : '');
+  toast_(msg);
+  return msg;
+}
+
+/* ---------------- Ticket emails ---------------- */
+function sendTicketsNow() { toast_(sendTickets_(settings_())); }
+
+// Emails every Ready guest who has an email address and hasn't been emailed yet. Each guest is emailed once.
+function sendTickets_(cfg) {
+  // One sender at a time (manual click and the 10-minute timer can't both send).
+  var mutex = LockService.getDocumentLock();
+  if (!mutex.tryLock(1000)) return 'Ticket emails are already being sent.';
+  try {
+    var gs = SpreadsheetApp.getActive().getSheetByName('Guests');
+    var n = gs.getLastRow() - 1; if (n < 1) return 'No guests yet.';
+    var data = gs.getRange(2, 1, n, GUEST_HEADERS.length).getValues();
+    var sent = 0, failed = 0, waiting = 0, quota = MailApp.getRemainingDailyQuota();
+    var lock = LockService.getScriptLock();
+    for (var i = 0; i < data.length; i++) {
+      var r = data[i];
+      if (status_(r) !== 'ok' || r[G['Ticket emailed']] || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(r[G['Email']]))) continue;
+      if (sent >= quota) { waiting++; continue; }
+      var cell, note = null;
+      try { sendTicketEmail_(cfg, r, String(r[G['Email']])); cell = fmt_(Date.now()); sent++; }
+      catch (e) { cell = ''; note = 'Email failed: ' + e.message; failed++; }
+      // Short lock per write so gate phones syncing at the same time are never held up.
+      lock.waitLock(20000);
+      try {
+        gs.getRange(i + 2, G['Ticket emailed'] + 1).setValue(cell);
+        if (note) gs.getRange(i + 2, G['Notes'] + 1).setValue(note);
+      } finally { lock.releaseLock(); }
+    }
+  } finally { mutex.releaseLock(); }
+  return sent + ' ticket emails sent' + (failed ? ', ' + failed + ' failed (see Notes)' : '')
+    + (waiting ? ', ' + waiting + ' waiting for tomorrow (Google\'s daily email limit reached)' : '') + '.';
+}
+
+function sendTestEmail() {
+  var ui = SpreadsheetApp.getUi(), cfg = settings_();
+  var r = ui.prompt('Test ticket email', 'Send a sample ticket to which email address?', ui.ButtonSet.OK_CANCEL);
+  if (r.getSelectedButton() !== ui.Button.OK || !r.getResponseText().trim()) return;
+  var row = GUEST_HEADERS.map(function () { return ''; });
+  row[G['Code']] = (cfg['Code prefix'] || 'LYM') + '-TEST123'; row[G['Name']] = 'Test Guest'; row[G['Type']] = 'Guest';
+  row[G['Approved']] = 'Yes'; row[G['Paid']] = 'Yes';
+  fillLinks_(row, cfg);
+  sendTicketEmail_(cfg, row, r.getResponseText().trim());
+  toast_('Test email sent. This test code will not open the gate.');
+}
+
+function sendTicketEmail_(cfg, r, to) {
+  var name = String(r[G['Name']]), first = name.split(' ')[0], ev = cfg['Event name'] || '';
+  var code = String(r[G['Code']]), link = r[G['Ticket link']];
+  var fill = function (t) { return String(t).replace(/\{first\}/g, first).replace(/\{name\}/g, name).replace(/\{event\}/g, ev); };
+  var qr = qrcode(0, 'M'); qr.addData(code); qr.make();
+  var gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(8, 3).split(',')[1]), 'image/gif', 'ticket-qr.gif');
+  var site = String(cfg['Site link'] || ''); if (site && site.slice(-1) !== '/') site += '/';
+  var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
+  var html =
+    '<div style="background:#1a1a19;padding:28px 16px;font-family:Helvetica,Arial,sans-serif;color:#dccfb4;text-align:center">' +
+    (site ? '<img src="' + site + 'brand/logo.png" alt="Lymm" width="140" style="width:140px;height:auto;margin-bottom:12px">' : '') +
+    '<div style="font-size:28px;font-weight:800;margin:0 0 4px">' + esc(ev) + '</div>' +
+    '<div style="display:inline-block;background:#5d8178;color:#f2ead8;font-weight:700;padding:8px 16px;margin:8px 0 20px">' + esc(cfg['Event dates'] || '') + '</div>' +
+    '<div style="font-size:17px;margin-bottom:18px">Hi ' + esc(first) + ', you\'re on the list. This is your personal entry code.</div>' +
+    '<div style="background:#ffffff;display:inline-block;padding:12px;border-radius:6px"><img src="cid:qr" alt="' + esc(code) + '" width="240" height="240" style="display:block;width:240px;height:240px"></div>' +
+    '<div style="font-size:22px;font-weight:800;margin-top:16px">' + esc(name) + '</div>' +
+    '<div style="font-family:Menlo,Consolas,monospace;letter-spacing:3px;color:#a89d88;margin-top:4px">' + esc(code) + '</div>' +
+    '<div style="margin:22px auto 0;max-width:380px;text-align:left;font-size:14px;line-height:1.5;border-left:4px solid #5d8178;padding:10px 14px;background:#262b29">' +
+    '<b style="color:#d8c870">Screenshot this email.</b> There may be no signal at the entrance. Show the code at the gate. It works once, so don\'t share it.</div>' +
+    (link ? '<div style="margin-top:20px"><a href="' + link + '" style="color:#dccfb4">Open your ticket in the browser</a></div>' : '') +
+    '</div>';
+  var plain = 'Hi ' + first + ', you\'re on the list for ' + ev + '.\nYour entry code: ' + code + '\n' + (link ? 'Your ticket: ' + link + '\n' : '') + 'Screenshot it, there may be no signal at the entrance.';
+  var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
+  if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];
+  var from = String(cfg['Send from address'] || '').trim().toLowerCase();
+  if (from) {
+    var aliases = GmailApp.getAliases().map(function (a) { return a.toLowerCase(); });
+    if (aliases.indexOf(from) < 0) throw new Error('"' + from + '" is not set up under Gmail Settings > Accounts > Send mail as');
+    opts.from = from;
+    GmailApp.sendEmail(to, fill(cfg['Email subject'] || 'Your ticket for {event}'), plain, opts);
+  } else {
+    MailApp.sendEmail(to, fill(cfg['Email subject'] || 'Your ticket for {event}'), plain, opts);
+  }
+}
+
+/* ---------------- Automatic updates ---------------- */
+function autoOn() {
+  autoOff_();
+  ScriptApp.newTrigger('autoRun').timeBased().everyMinutes(10).create();
+  toast_('Automatic updates on: every 10 minutes the sheet pulls Lymm\'s list' + (String(settings_()['Email tickets']).toLowerCase() === 'on' ? ' and emails new tickets.' : '. Ticket emails are Off in Settings.'));
+}
+function autoOff() { autoOff_(); toast_('Automatic updates off.'); }
+function autoOff_() { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'autoRun') ScriptApp.deleteTrigger(t); }); }
+function autoRun() { importGuests(); }
+function addMissingSettings_(s) {
+  var have = {}; s.getRange(1, 1, s.getLastRow(), 1).getValues().forEach(function (v) { have[v[0]] = 1; });
+  var add = SETTINGS.filter(function (x) { return !have[x[0]]; });
+  if (add.length) s.getRange(s.getLastRow() + 1, 1, add.length, 3).setValues(add);
+}
+
+function fillLinks_(r, cfg) {
+  var st = status_(r);
+  r[G['Gate status']] = { ok: 'Ready', unpaid: 'Not paid', unapproved: 'Not approved', cancelled: 'Cancelled' }[st];
+  var site = String(cfg['Site link'] || '');
+  if (st === 'ok' && site) {
+    if (site.slice(-1) !== '/') site += '/';
+    var link = site + 't.html#' + r[G['Code']] + '/' + encodeURIComponent(r[G['Name']]);
+    r[G['Ticket link']] = link;
+    var phone = intlPhone_(r[G['Phone']]);
+    var msg = String(cfg['WhatsApp message'] || '{link}')
+      .replace(/\{first\}/g, String(r[G['Name']]).split(' ')[0]).replace(/\{name\}/g, r[G['Name']])
+      .replace(/\{event\}/g, cfg['Event name'] || '').replace(/\{link\}/g, link);
+    r[G['WhatsApp link']] = phone ? 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg) : '';
+  } else { r[G['Ticket link']] = ''; r[G['WhatsApp link']] = ''; }
+}
+
+function status_(r) {
+  if (String(r[G['Notes']]).indexOf('Removed from Lymm sheet') === 0 || /^cancel/i.test(String(r[G['Notes']]))) return 'cancelled';
+  if (String(r[G['Approved']]).toLowerCase() !== 'yes') return 'unapproved';
+  if (String(r[G['Paid']]).toLowerCase() !== 'yes') return 'unpaid';
+  return 'ok';
+}
+
+function intlPhone_(p) {
+  var d = String(p || '').replace(/[^\d+]/g, '');
+  if (d.indexOf('+') === 0) return d.slice(1);
+  if (d.indexOf('00') === 0) return d.slice(2);
+  if (/^05\d{8}$/.test(d)) return '966' + d.slice(1);
+  if (/^5\d{8}$/.test(d)) return '966' + d;
+  return d;
+}
+
+function newCode_(prefix, taken) {
+  var A = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789', c;
+  do {
+    var bytes = Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, Utilities.getUuid() + Math.random());
+    c = String(prefix).toUpperCase() + '-';
+    for (var i = 0; i < 7; i++) c += A.charAt((bytes[i] + 256) % A.length);
+  } while (taken[c]);
+  taken[c] = 1;
+  return c;
+}
+
+/* ---------------- Web API for the gate phones ---------------- */
+function doGet() { return json_({ ok: true, service: 'Lymm gate', time: new Date().toISOString() }); }
+
+function doPost(e) {
+  try {
+    var req = JSON.parse(e.postData.contents);
+    var pin = PropertiesService.getScriptProperties().getProperty('GATE_PIN');
+    if (!pin) return json_({ ok: false, error: 'No gate PIN set yet. Use Gate > Set the gate PIN in the sheet.' });
+    if (String(req.pin) !== pin) { Utilities.sleep(800); return json_({ ok: false, error: 'Wrong PIN.' }); }
+    if (req.a === 'sync') return json_(sync_(req));
+    return json_({ ok: false, error: 'Unknown request' });
+  } catch (err) { return json_({ ok: false, error: String(err.message || err) }); }
+}
+
+function sync_(req) {
+  var events = (req.events || []).slice(0, 500);
+  var ss = SpreadsheetApp.getActive();
+  var gs = ss.getSheetByName('Guests'), ls = ss.getSheetByName('Check-ins');
+  var done = [], dupes = [];
+  var lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    var n = gs.getLastRow() - 1;
+    var data = n > 0 ? gs.getRange(2, 1, n, GUEST_HEADERS.length).getValues() : [];
+    if (events.length) {
+      var byCode = {}; data.forEach(function (r, i) { byCode[String(r[G['Code']]).toUpperCase()] = i; });
+      var ln = ls.getLastRow() - 1;
+      var seenIds = {}; if (ln > 0) ls.getRange(2, 8, ln, 1).getValues().forEach(function (v) { seenIds[v[0]] = 1; });
+      var log = [], changed = {}, now = new Date();
+      events.forEach(function (ev) {
+        if (!ev || !ev.id) return;
+        done.push(ev.id);
+        if (seenIds[ev.id]) return; // already received on an earlier sync
+        seenIds[ev.id] = 1;
+        var i = byCode[String(ev.c).toUpperCase()], r = i == null ? null : data[i], result;
+        var gate = String(req.gate || ev.gate || '').slice(0, 60);
+        if (!r) result = 'Code not on list';
+        else if (ev.a === 'in') {
+          if (!r[G['In (ms)']]) {
+            r[G['In (ms)']] = ev.at; r[G['Checked in']] = fmt_(ev.at); r[G['Checked in by']] = ev.gate || gate;
+            result = ev.override ? 'IN (let in anyway: ' + r[G['Gate status']] + ')' : 'IN'; changed[i] = 1;
+          } else if (Number(r[G['In (ms)']]) === Number(ev.at)) result = 'IN (repeat)';
+          else {
+            result = 'DOUBLE SCAN: already in at ' + r[G['Checked in']] + ' by ' + r[G['Checked in by']];
+            dupes.push({ c: ev.c, first: r[G['Checked in']], firstGate: r[G['Checked in by']] });
+            if (String(r[G['Notes']]).indexOf('Double scan') < 0) { r[G['Notes']] = ('Double scan ' + fmt_(ev.at) + ' by ' + (ev.gate || gate) + '. ' + r[G['Notes']]).trim(); changed[i] = 1; }
+          }
+        } else if (ev.a === 'undo') {
+          if (Number(r[G['In (ms)']]) === Number(ev.at0)) {
+            r[G['In (ms)']] = ''; r[G['Checked in']] = ''; r[G['Checked in by']] = ''; result = 'UNDONE'; changed[i] = 1;
+          } else result = 'Undo ignored (check-in was not from this scan)';
+        } else result = 'Unknown action';
+        log.push([now, fmt_(ev.at), ev.c, r ? r[G['Name']] : '', ev.gate || gate, ev.a, result, ev.id]);
+      });
+      Object.keys(changed).forEach(function (i) {
+        i = Number(i);
+        gs.getRange(i + 2, 1, 1, GUEST_HEADERS.length).setValues([data[i]]);
+      });
+      if (log.length) ls.getRange(ls.getLastRow() + 1, 1, log.length, LOG_HEADERS.length).setValues(log);
+    }
+  } finally { lock.releaseLock(); }
+  var guests = data.filter(function (r) { return r[G['Code']] && r[G['Name']]; }).map(function (r) {
+    return [String(r[G['Code']]).toUpperCase(), String(r[G['Name']]), String(r[G['Phone']]), String(r[G['Type']]), status_(r),
+      Number(r[G['In (ms)']]) || 0, String(r[G['Checked in by']])];
+  });
+  return { ok: true, done: done, dupes: dupes, guests: guests, at: Date.now() };
+}
+
+/* ---------------- Helpers ---------------- */
+function showTotals() {
+  var gs = SpreadsheetApp.getActive().getSheetByName('Guests');
+  var data = gs.getLastRow() > 1 ? gs.getRange(2, 1, gs.getLastRow() - 1, GUEST_HEADERS.length).getValues() : [];
+  var ready = 0, inside = 0, notPaid = 0, notAppr = 0;
+  data.forEach(function (r) { var s = status_(r); if (s === 'ok') ready++; if (s === 'unpaid') notPaid++; if (s === 'unapproved') notAppr++; if (r[G['In (ms)']]) inside++; });
+  SpreadsheetApp.getUi().alert('Checked in: ' + inside + ' of ' + ready + ' ready guests\nNot paid: ' + notPaid + '\nNot approved: ' + notAppr);
+}
+function settings_() {
+  var s = SpreadsheetApp.getActive().getSheetByName('Settings');
+  if (!s) throw new Error('Run Gate > Set up this sheet first.');
+  addMissingSettings_(s);
+  var o = {}; s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 2).getDisplayValues().forEach(function (r) { o[r[0]] = String(r[1]).trim(); });
+  return o;
+}
+function sheet_(name, headers) {
+  var ss = SpreadsheetApp.getActive(), s = ss.getSheetByName(name) || ss.insertSheet(name);
+  if (s.getLastRow() === 0) {
+    s.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
+    s.setFrozenRows(1);
+  }
+  return s;
+}
+function fmt_(ms) { return Utilities.formatDate(new Date(Number(ms)), TZ, 'EEE d MMM HH:mm'); }
+function toast_(m) { SpreadsheetApp.getActive().toast(m, 'Gate', 8); }
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
