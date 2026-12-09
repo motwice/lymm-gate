@@ -32,7 +32,7 @@ var SETTINGS = [
   ['Email sender name', 'Lymm', 'Name guests see as the sender'],
   ['Send from address', '', 'Optional. Lymm\'s address, only if it is set up in this Gmail under Settings > Accounts > Send mail as. Empty = sends from this Google account'],
   ['Reply-to address', '', 'Where guest replies go, e.g. Lymm\'s email'],
-  ['Email subject', 'Your ticket for {event}', 'Subject line. {first}, {name}, {event} are filled in'],
+  ['Email subject', 'You\'re in! Your ticket for {event}', 'Subject line. {first}, {name}, {event} are filled in'],
   ['WhatsApp message', 'Hi {first}, you\'re on the list for {event}. This is your personal entry code, show it at the gate and take a screenshot in case there\'s no signal: {link}', 'Text sent with each ticket. {first}, {name}, {event}, {link} are filled in']
 ];
 
@@ -219,18 +219,23 @@ function sendTicketEmail_(cfg, r, to) {
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
   // Poster layout, cut into slices so it holds together in every email app (Gmail, Outlook, Apple Mail).
   var B = site + 'brand/';
-  var RULES = ['This is your entrance ticket. Make sure you have it.', 'This is a one-time use.', 'You need to have this at the gate.',
-    'You need to have your ID.', '<span style="color:#d8c870">Sharing the location or this barcode with another person will automatically get you blacklisted.</span>'];
+  var RULES = ['Your barcode is unique and valid for one-time use only.', 'Present your barcode at the entrance gate.',
+    'A valid ID is required for entry.', 'Your ticket is personal and non-transferable.',
+    'Sharing the event location or your barcode with anyone else will result in automatic blacklisting.'];
   var F = 'font-family:Helvetica,Arial,sans-serif;';
   var html =
     '<div style="background:#0d0d0d;padding:0;margin:0">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:600px;background:#0d0d0d;border-collapse:collapse">' +
+    '<tr><td colspan="2" style="padding:26px 24px 22px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
+    '<div style="font-size:22px;font-weight:800;line-height:1.2;margin-bottom:10px">You\'re in, ' + esc(first) + '! Get ready for a night to remember. &#129417;</div>' +
+    'This is your official entrance ticket for ' + esc(ev) + (cfg['Event dates'] ? ' (' + esc(cfg['Event dates']) + ')' : '') + '. Please have it ready upon arrival and follow the guidelines below to ensure a smooth entry.' +
+    '</td></tr>' +
     '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-top.jpg" width="600" height="166" alt="Lymm · ' + esc(ev) + '" style="display:block;width:600px;height:166px;border:0"></td></tr>' +
     '<tr>' +
     '<td width="298" height="536" valign="top" bgcolor="#0d0d0d" background="' + B + 'mail-left.jpg" style="width:298px;height:536px;padding:0;background:#0d0d0d url(' + B + 'mail-left.jpg) top left / 298px 536px no-repeat">' +
       '<table role="presentation" width="298" cellpadding="0" cellspacing="0" border="0" style="width:298px;border-collapse:collapse">' +
       '<tr><td height="300" valign="middle" style="height:280px;padding:0 10px 20px 36px;line-height:0">' +
-        '<img src="' + B + 'mail-rules.png" width="254" height="191" alt="' + esc(RULES.map(function (t) { return t.replace(/<[^>]+>/g, ''); }).join(' ')) + '" style="display:block;width:254px;height:191px;border:0"></td></tr>' +
+        '<img src="' + B + 'mail-rules.png" width="254" height="222" alt="' + esc(RULES.join(' ')) + '" style="display:block;width:254px;height:222px;border:0"></td></tr>' +
       '<tr><td height="236" valign="top" align="center" style="height:236px;padding:0 20px 0 36px;' + F + 'text-align:center">' +
         '<div style="background:#dccfb4;padding:6px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="150" height="150" style="display:block;width:150px;height:150px;border:0"></div>' +
         '<div style="font-size:16px;font-weight:800;color:#dccfb4;margin-top:9px;line-height:1.15">' + esc(name) + '</div>' +
@@ -241,11 +246,11 @@ function sendTicketEmail_(cfg, r, to) {
     '</tr>' +
     '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-bottom.jpg" width="600" height="98" alt="Riyadh" style="display:block;width:600px;height:98px;border:0"></td></tr>' +
     '<tr><td colspan="2" style="padding:22px 24px 30px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
-    'Hi ' + esc(first) + ', you\'re on the list for ' + esc(ev) + (cfg['Event dates'] ? ' (' + esc(cfg['Event dates']) + ')' : '') + '.<br>' +
+    'Respect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!<br><br>See you on the dance floor!<br><br>' +
     '<b style="color:#d8c870">Screenshot this email.</b> There may be no signal at the entrance.' +
     (link ? '<br><br><a href="' + link + '" style="color:#dccfb4">Open your ticket in the browser</a>' : '') +
     '</td></tr></table></div>';
-  var plain = 'Hi ' + first + ', you\'re on the list for ' + ev + '.\nYour entry code: ' + code + '\n' + (link ? 'Your ticket: ' + link + '\n' : '') + '\n' + RULES.map(function (t) { return '- ' + t.replace(/<[^>]+>/g, ''); }).join('\n') + '\n\nScreenshot it, there may be no signal at the entrance.';
+  var plain = 'You\'re in, ' + first + '! Get ready for a night to remember.\n\nThis is your official entrance ticket for ' + ev + '. Please have it ready upon arrival and follow the guidelines below to ensure a smooth entry.\n\nYour entry code: ' + code + '\n' + (link ? 'Your ticket: ' + link + '\n' : '') + '\n' + RULES.map(function (t) { return '- ' + t; }).join('\n') + '\n\nRespect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!\nSee you on the dance floor!';
   var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
   if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];
   var from = String(cfg['Send from address'] || '').trim().toLowerCase();

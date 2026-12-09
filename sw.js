@@ -1,5 +1,5 @@
 // Offline cache: the app shell loads with no signal once opened online one time.
-const CACHE = 'lymm-gate-v6';
+const CACHE = 'lymm-gate-v7';
 const FILES = ['./', './index.html', './t.html', './app.css', './gate.js', './ticket.js',
   './config.js', './jsqr.js', './qrcode.js', './manifest.json', './icon-192.png', './icon-512.png',
   './brand/brand.css', './brand/logo.png', './brand/display.woff2', './brand/poster.jpg'];
