@@ -1,7 +1,8 @@
 // Offline cache: the app shell loads with no signal once opened online one time.
-const CACHE = 'lymm-gate-v3';
+const CACHE = 'lymm-gate-v4';
 const FILES = ['./', './index.html', './t.html', './app.css', './gate.js', './ticket.js',
-  './config.js', './jsqr.js', './qrcode.js', './manifest.json', './icon-192.png', './icon-512.png'];
+  './config.js', './jsqr.js', './qrcode.js', './manifest.json', './icon-192.png', './icon-512.png',
+  './brand/brand.css', './brand/logo.png', './brand/display.woff2'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
 });

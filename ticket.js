@@ -2,9 +2,8 @@
 (function () {
   var C = window.GATE_CONFIG || {};
   var $ = function (id) { return document.getElementById(id); };
-  $('org').textContent = C.ORGANIZER || '';
   $('ev').textContent = C.EVENT_NAME || '';
-  $('dates').textContent = C.EVENT_DATES || '';
+  $('dates').textContent = [C.EVENT_DATES, C.CITY].filter(Boolean).join(' · ');
   var h = decodeURIComponent(location.hash.slice(1));
   var i = h.indexOf('/');
   var code = (i < 0 ? h : h.slice(0, i)).trim().toUpperCase();
@@ -13,7 +12,7 @@
     $('ticket').style.display = 'none'; $('bad').style.display = 'block'; return;
   }
   var qr = qrcode(0, 'M'); qr.addData(code); qr.make();
-  $('qr').innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true });
+  $('qr').innerHTML = qr.createSvgTag({ cellSize: 8, margin: 2, scalable: true }).replace(/fill="white"/g, 'fill="#dccfb4"').replace(/fill="black"/g, 'fill="#1a1a19"');
   $('name').textContent = name;
   $('code').textContent = code;
   document.title = (C.EVENT_NAME || 'Ticket') + (name ? ' · ' + name : '');

@@ -18,7 +18,7 @@
   let syncing = false, online = navigator.onLine, lastError = '';
 
   document.title = (CFG.EVENT_NAME || 'Gate') + ' · Gate';
-  $('evName').textContent = (CFG.EVENT_NAME || 'Gate') + ' gate';
+  $('evName').textContent = CFG.EVENT_NAME || 'Gate';
 
   /* ---------- API ---------- */
   async function api(payload, timeoutMs) {

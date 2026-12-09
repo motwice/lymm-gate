@@ -3,13 +3,15 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
-<meta name="theme-color" content="#0b0b0c">
+<meta name="theme-color" content="#1a1a19">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Gate">
 <meta name="robots" content="noindex">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
+<link rel="preload" href="brand/display.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="brand/brand.css">
 <link rel="stylesheet" href="app.css">
 <title>Gate</title>
 </head>
@@ -17,6 +19,8 @@
 
 <!-- Setup: gate name + PIN -->
 <section id="setup" class="setup hidden">
+  <img class="logo" src="brand/logo.png" alt="Lymm">
+  <div class="field"><label>Gate check-in</label></div>
   <h1 id="evName">Gate</h1>
   <p>Sign in once, <b>with signal</b>, before the gate opens. After that the guest list is saved on this phone and scanning works with no signal.</p>
   <p id="iosHint" class="hidden" style="color:#f2a516">On iPhone, sign in from the Gate icon on your home screen, not from Safari. They keep separate copies.</p>
