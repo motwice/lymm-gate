@@ -79,7 +79,9 @@
       lastSync = Date.now(); save(K.synced, lastSync);
       $('setupErr').textContent = ''; show();
     } catch (e) {
-      $('setupErr').textContent = e.server ? e.message : 'Could not reach the guest list. Check signal and try again. (' + e.message + ')';
+      $('setupErr').textContent = e.server ? e.message : (navigator.onLine === false
+        ? 'No signal. The first sign-in on this phone needs internet to download the guest list. After that, scanning works offline.'
+        : 'Could not reach the guest list. Check signal and try again. (' + e.message + ')');
     } finally { $('setupGo').disabled = false; }
   };
 
