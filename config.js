@@ -3,5 +3,5 @@ window.GATE_CONFIG = {
   EVENT_NAME: "NYE Marathon",
   ORGANIZER: "Lymm",
   EVENT_DATES: "1 – 3 Jan 2027",
-  API_URL: "" // filled in after the Google Sheet is set up
+  API_URL: "https://script.google.com/macros/s/AKfycbxbIi4tdceWUH3NI6oWRqiwzulIuK5_sbSO5pQHdsT7TkNU4pmUIuR-BqhHFcayWv2I4A/exec"
 };
