@@ -262,38 +262,37 @@ function sendTicketEmail_(cfg, r, to) {
   var code = String(r[G['Code']]), link = r[G['Ticket link']];
   var fill = function (t) { return String(t).replace(/\{first\}/g, first).replace(/\{name\}/g, name).replace(/\{event\}/g, ev); };
   var qr = qrcode(0, 'M'); qr.addData(code); qr.make();
-  var gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(8, 3).split(',')[1]), 'image/gif', 'ticket-qr.gif');
+  var gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(6, 0).split(',')[1]), 'image/gif', 'ticket-qr.gif');
   var site = String(cfg['Site link'] || ''); if (site && site.slice(-1) !== '/') site += '/';
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  // Poster layout, cut into slices so it holds together in every email app (Gmail, Outlook, Apple Mail).
+  // Lymm's poster (brand/mail2-*.jpg, from their PDF), cut into slices so it holds together in every email app.
+  // The middle slice is a background behind the guest's own QR, name and code.
   var B = site + 'brand/';
-  var RULES = ['Your barcode is unique and valid for one-time use only.', 'Present your barcode at the entrance gate.',
-    'A valid ID is required for entry.', 'Your ticket is personal and non-transferable.',
-    'Sharing the event location or your barcode with anyone else will result in automatic blacklisting.'];
+  var RULES = ['Your barcode is valid for one entry.', 'Show it at the gate.', 'Bring a valid ID.',
+    'Tickets are non-transferable.', 'Sharing the location or your barcode will result in automatic blacklisting.'];
   var F = 'font-family:Helvetica,Arial,sans-serif;';
+  var R = 'font-family:\'Arial Rounded MT Bold\',\'Trebuchet MS\',Helvetica,Arial,sans-serif;font-weight:bold;color:#cdb39a;';
+  var img = function (f, w, h, alt) { return '<img src="' + B + f + '" width="' + w + '" height="' + h + '" alt="' + esc(alt || '') + '" style="display:block;width:' + w + 'px;height:' + h + 'px;border:0">'; };
   var html =
     '<div style="background:#0d0d0d;padding:0;margin:0">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:600px;background:#0d0d0d;border-collapse:collapse">' +
-    '<tr><td colspan="2" style="padding:26px 24px 22px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
+    '<tr><td colspan="3" style="padding:26px 24px 22px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
     '<div style="font-size:22px;font-weight:800;line-height:1.2;margin-bottom:10px">You\'re in, ' + esc(first) + '! Get ready for a night to remember. &#129417;</div>' +
     'This is your official entrance ticket for ' + esc(ev) + (cfg['Event dates'] ? ' (' + esc(cfg['Event dates']) + ')' : '') + '. Please have it ready upon arrival and follow the guidelines below to ensure a smooth entry.' +
     '</td></tr>' +
-    '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-top.jpg" width="600" height="166" alt="Lymm · ' + esc(ev) + '" style="display:block;width:600px;height:166px;border:0"></td></tr>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail2-top.jpg', 600, 170, 'Lymm') + '</td></tr>' +
     '<tr>' +
-    '<td width="298" height="536" valign="top" bgcolor="#0d0d0d" background="' + B + 'mail-left.jpg" style="width:298px;height:536px;padding:0;background:#0d0d0d url(' + B + 'mail-left.jpg) top left / 298px 536px no-repeat">' +
-      '<table role="presentation" width="298" cellpadding="0" cellspacing="0" border="0" style="width:298px;border-collapse:collapse">' +
-      '<tr><td height="300" valign="middle" style="height:280px;padding:0 10px 20px 36px;line-height:0">' +
-        '<img src="' + B + 'mail-rules.png" width="254" height="222" alt="' + esc(RULES.join(' ')) + '" style="display:block;width:254px;height:222px;border:0"></td></tr>' +
-      '<tr><td height="236" valign="top" align="center" style="height:236px;padding:0 20px 0 36px;' + F + 'text-align:center">' +
-        '<div style="background:#dccfb4;padding:6px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="150" height="150" style="display:block;width:150px;height:150px;border:0"></div>' +
-        '<div style="font-size:16px;font-weight:800;color:#dccfb4;margin-top:9px;line-height:1.15">' + esc(name) + '</div>' +
-        '<div style="font-family:Menlo,Consolas,monospace;font-size:11px;letter-spacing:2px;color:#a89d88;margin-top:3px">' + esc(code) + '</div>' +
-      '</td></tr></table>' +
+    '<td width="200" style="width:200px;padding:0;line-height:0">' + img('mail2-left.jpg', 200, 280) + '</td>' +
+    '<td width="200" height="280" valign="top" align="center" bgcolor="#141414" background="' + B + 'mail2-mid.jpg" style="width:200px;height:280px;padding:14px 0 0;text-align:center;background:#141414 url(' + B + 'mail2-mid.jpg) top left / 200px 280px no-repeat">' +
+      '<div style="background:#e7d7b3;padding:8px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="135" height="135" style="display:block;width:135px;height:135px;border:0"></div>' +
+      '<div style="' + R + 'font-size:17px;line-height:1.2;margin-top:12px;text-transform:lowercase">' + esc(name) + '</div>' +
+      '<div style="' + R + 'font-size:15px;line-height:1.3;margin-top:3px">' + esc(code) + '</div>' +
+      (link ? '<div style="' + R + 'font-size:15px;line-height:1.3;margin-top:3px"><a href="' + link + '" style="color:#cdb39a;text-decoration:none">link</a></div>' : '') +
     '</td>' +
-    '<td width="302" style="width:302px;padding:0;line-height:0"><img src="' + B + 'mail-eye.jpg" width="302" height="536" alt="" style="display:block;width:302px;height:536px;border:0"></td>' +
+    '<td width="200" style="width:200px;padding:0;line-height:0">' + img('mail2-right.jpg', 200, 280) + '</td>' +
     '</tr>' +
-    '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-bottom.jpg" width="600" height="98" alt="Riyadh" style="display:block;width:600px;height:98px;border:0"></td></tr>' +
-    '<tr><td colspan="2" style="padding:22px 24px 30px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail2-bottom.jpg', 600, 300, RULES.join(' ')) + '</td></tr>' +
+    '<tr><td colspan="3" style="padding:22px 24px 30px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
     'Respect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!<br><br>See you on the dance floor!<br><br>' +
     '<b style="color:#d8c870">Screenshot this email.</b> There may be no signal at the entrance.' +
     (link ? '<br><br><a href="' + link + '" style="color:#dccfb4">Open your ticket in the browser</a>' : '') +
