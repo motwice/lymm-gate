@@ -9,6 +9,9 @@
  */
 
 var TZ = 'Asia/Riyadh';
+// Letter widths for the email lettering images in brand/g/ (printed by tools/make-glyphs.py).
+var GLYPH_H = 23;
+var GLYPHS = {"a":12,"b":12,"c":11,"d":12,"e":12,"f":10,"g":12,"h":12,"i":5,"j":5,"k":12,"l":7,"m":18,"n":12,"o":12,"p":12,"q":12,"r":9,"s":10,"t":10,"u":12,"v":11,"w":15,"x":12,"y":12,"z":11,"0":13,"1":7,"2":10,"3":10,"4":11,"5":10,"6":11,"7":10,"8":12,"9":11,"-":8,".":5,"'":4," ":4};
 var GUEST_HEADERS = ['Code', 'Name', 'Phone', 'Type', 'Approved', 'Paid', 'Gate status', 'Checked in', 'Checked in by',
   'Ticket link', 'Notes', 'Source key', 'In (ms)', 'Email', 'Ticket emailed'];
 var G = {}; GUEST_HEADERS.forEach(function (h, i) { G[h] = i; });
@@ -271,7 +274,24 @@ function sendTicketEmail_(cfg, r, to) {
   var RULES = ['Your barcode is valid for one entry.', 'Show it at the gate.', 'Bring a valid ID.',
     'Tickets are non-transferable.', 'Sharing the location or your barcode will result in automatic blacklisting.'];
   var F = 'font-family:Helvetica,Arial,sans-serif;';
-  var R = 'font-family:\'Arial Rounded MT Bold\',\'Trebuchet MS\',Helvetica,Arial,sans-serif;font-weight:bold;color:#cdb39a;';
+  var R = 'font-family:\'Arial Rounded MT Bold\',\'Trebuchet MS\',Helvetica,Arial,sans-serif;font-weight:bold;color:#c9af97;';
+  // Name, code and "link" in Lymm's font (DynaPuff). Email apps like Gmail can't load fonts, so each letter is a tiny
+  // transparent image (brand/g/, made by tools/make-glyphs.py). A line with a character we have no image for
+  // (e.g. Arabic) falls back to plain text.
+  var glyph = function (ch, k) {
+    var w = Math.max(1, Math.round(GLYPHS[ch] * k)), h = Math.round(GLYPH_H * k);
+    return '<img src="' + B + 'g/' + ch.charCodeAt(0).toString(16) + '.png" width="' + w + '" height="' + h + '" alt="' + esc(ch) + '" style="display:inline-block;vertical-align:top;width:' + w + 'px;height:' + h + 'px;border:0">';
+  };
+  var line = function (text, gap) {
+    var t = String(text).toLowerCase().replace(/\s+/g, ' ').trim();
+    var ok = t.split('').every(function (ch) { return GLYPHS.hasOwnProperty(ch); });
+    if (!ok) return '<div style="' + R + 'font-size:17px;line-height:' + GLYPH_H + 'px;margin-top:' + gap + 'px">' + esc(text) + '</div>';
+    // Long names are drawn smaller so they stay on one line (or two at most) inside the 200px panel.
+    var width = t.split('').reduce(function (n, ch) { return n + GLYPHS[ch]; }, 0), k = Math.max(0.62, Math.min(1, 186 / width));
+    var g = function (ch) { return glyph(ch, k); };
+    return '<div style="font-size:0;line-height:0;margin-top:' + gap + 'px">' +
+      t.split(' ').map(function (w) { return '<span style="white-space:nowrap">' + w.split('').map(g).join('') + '</span>'; }).join(g(' ')) + '</div>';
+  };
   var img = function (f, w, h, alt) { return '<img src="' + B + f + '" width="' + w + '" height="' + h + '" alt="' + esc(alt || '') + '" style="display:block;width:' + w + 'px;height:' + h + 'px;border:0">'; };
   var html =
     '<div style="background:#0d0d0d;padding:0;margin:0">' +
@@ -287,9 +307,8 @@ function sendTicketEmail_(cfg, r, to) {
     '<td width="200" height="280" valign="top" align="center" bgcolor="#151515" background="' + B + 'mail2-mid.jpg" style="width:200px;height:280px;padding:0;text-align:center;background:#151515 url(' + B + 'mail2-mid.jpg) top left / 200px 280px no-repeat">' +
       '<div style="height:14px;line-height:14px;font-size:1px">&nbsp;</div>' +
       '<div style="background:#e7d7b3;padding:8px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="135" height="135" style="display:block;width:135px;height:135px;border:0"></div>' +
-      '<div style="' + R + 'font-size:17px;line-height:1.2;margin-top:12px;text-transform:lowercase">' + esc(name) + '</div>' +
-      '<div style="' + R + 'font-size:15px;line-height:1.3;margin-top:3px">' + esc(code) + '</div>' +
-      (link ? '<div style="' + R + 'font-size:15px;line-height:1.3;margin-top:3px"><a href="' + link + '" style="color:#cdb39a;text-decoration:none">link</a></div>' : '') +
+      line(name, 12) + line(code, 3) +
+      (link ? '<a href="' + link + '" style="color:#c9af97;text-decoration:none">' + line('link', 3) + '</a>' : '') +
     '</td>' +
     '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail2-right.jpg', 200, 280) + '</td>' +
     '</tr>' +
