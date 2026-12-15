@@ -7,3 +7,10 @@ Guest list and offline QR check-in for Lymm events.
 - `apps-script/Code.gs` – Google Sheet backend (paste into the sheet's Apps Script)
 
 No guest data is stored in this repository.
+
+## Going live with Lymm's registration sheet
+
+1. Lymm shares their form responses sheet with the gate's Google account (Viewer is enough; Editor lets edits arrive instantly).
+2. In the gate sheet's Settings tab: paste the link in "Lymm sheet link", set "Lymm sheet tab", and match the column titles (a Google Form usually calls it "Email Address").
+3. To send from Lymm's address (e.g. info@lymm.co): in the gate account's Gmail, Settings > Accounts > Send mail as > Add another address, and verify it with Lymm's SMTP details. Then put it in "Send from address" and "Reply-to address".
+4. Set "Email tickets" to On, then Gate > Turn on automatic updates. A guest gets their ticket as soon as they are marked paid.
