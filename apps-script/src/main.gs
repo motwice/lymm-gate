@@ -28,7 +28,8 @@ var SETTINGS = [
   ['Site link', 'https://motwice.github.io/lymm-gate/', 'Address of the gate website, ending with /'],
   ['Event name', 'NYE Marathon', 'Used in the WhatsApp message and email'],
   ['Event dates', '1 – 3 Jan 2027 · Riyadh', 'Shown in the ticket email'],
-  ['Email tickets', 'Off', 'On = every Ready guest with an email gets their ticket automatically, once, as soon as they are marked paid. Off = nothing is emailed'],
+  ['Email tickets', 'Off', 'On = every Ready guest with an email gets their ticket automatically, once, from the "Send tickets from" time onwards. Off = nothing is emailed'],
+  ['Send tickets from', '31 Dec 2026 12:00', 'No ticket email goes to guests before this date and time (Riyadh time), e.g. 31 Dec 2026 12:00. At that moment every Ready guest is emailed; anyone marked paid after that gets theirs within seconds'],
   ['Email sender name', 'Lymm', 'Name guests see as the sender'],
   ['Send from address', '', 'Optional. Lymm\'s address (e.g. info@lymm.co), only once it is set up and verified in this Gmail under Settings > Accounts > Send mail as. Empty = sends from this Google account. If it is filled in but not set up, no ticket is sent until it is fixed'],
   ['Reply-to address', '', 'Where guest replies go, e.g. Lymm\'s email'],
@@ -45,6 +46,7 @@ function onOpen() {
     .addSeparator()
     .addItem('Send me a test ticket email', 'sendTestEmail')
     .addItem('Send ticket emails now', 'sendTicketsNow')
+    .addItem('Send ticket to selected guest(s) now', 'sendSelectedNow')
     .addItem('Turn on automatic updates (instant + every 5 min)', 'autoOn')
     .addItem('Turn off automatic updates', 'autoOff')
     .addSeparator()
@@ -167,10 +169,54 @@ function importGuests() {
 }
 
 /* ---------------- Ticket emails ---------------- */
-function sendTicketsNow() { toast_(sendTickets_(settings_())); }
+function sendTicketsNow() {
+  var cfg = settings_(), gate = sendWindow_(cfg);
+  if (!gate.open) {
+    var ui = SpreadsheetApp.getUi();
+    if (ui.alert('Send tickets early?', gate.msg + '\n\nSend every Ready guest their ticket NOW anyway?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  }
+  toast_(sendTickets_(cfg, true));
+}
+
+// Whether ticket emails may go out yet ("Send tickets from" in Settings). Empty = no hold.
+function sendWindow_(cfg) {
+  var raw = cfg._raw['Send tickets from'], txt = String(cfg['Send tickets from'] || '').trim();
+  if (!txt) return { open: true, msg: '' };
+  var when = raw instanceof Date ? raw : null;
+  if (!when) {
+    ['d MMM yyyy HH:mm', 'd MMMM yyyy HH:mm', 'd MMM yyyy', 'd MMMM yyyy', 'yyyy-MM-dd HH:mm', 'yyyy-MM-dd', 'd/M/yyyy HH:mm', 'd/M/yyyy'].some(function (f) {
+      try { when = Utilities.parseDate(txt, TZ, f); } catch (e) { when = null; }
+      return when && !isNaN(when.getTime());
+    });
+  }
+  if (!when || isNaN(when.getTime())) return { open: false, msg: 'Ticket emails are on hold: "Send tickets from" in Settings (' + txt + ') is not a date I can read. Use e.g. 31 Dec 2026 12:00.' };
+  if (Date.now() < when.getTime()) return { open: false, msg: 'Ticket emails are on hold until ' + Utilities.formatDate(when, TZ, 'EEE d MMM yyyy HH:mm') + ' (Riyadh time).' };
+  return { open: true, msg: '' };
+}
+
+// For the door: email the selected guests right now, whatever the date, even if they were emailed before.
+function sendSelectedNow() {
+  var ui = SpreadsheetApp.getUi(), cfg = settings_(), s = gate_().getActiveSheet(), rg = gate_().getActiveRange();
+  if (s.getName() !== 'Guests' || !rg || rg.getRow() < 2) { ui.alert('Select the guest row(s) in the Guests tab first.'); return; }
+  var problem = checkSender_(cfg); if (problem) { ui.alert(problem); return; }
+  var first = rg.getRow(), rows = s.getRange(first, 1, rg.getNumRows(), GUEST_HEADERS.length).getValues();
+  var sent = [], skipped = [];
+  rows.forEach(function (r, k) {
+    if (!r[G['Code']]) return;
+    fillLinks_(r, cfg);
+    var email = String(r[G['Email']]).trim();
+    if (status_(r) !== 'ok') { skipped.push(r[G['Name']] + ' (' + r[G['Gate status']] + ')'); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { skipped.push(r[G['Name']] + ' (no email)'); return; }
+    sendTicketEmail_(cfg, r, email);
+    s.getRange(first + k, G['Ticket emailed'] + 1).setValue(fmt_(Date.now()));
+    sent.push(r[G['Name']]);
+  });
+  ui.alert((sent.length ? 'Sent to: ' + sent.join(', ') : 'Nothing sent.') + (skipped.length ? '\nSkipped: ' + skipped.join(', ') : ''));
+}
 
 // Emails every Ready guest who has an email address and hasn't been emailed yet. Each guest is emailed once.
-function sendTickets_(cfg) {
+function sendTickets_(cfg, force) {
+  if (!force) { var w = sendWindow_(cfg); if (!w.open) return w.msg; }
   // One sender at a time (manual click and the 10-minute timer can't both send).
   var mutex = LockService.getDocumentLock();
   if (!mutex.tryLock(1000)) return 'Ticket emails are already being sent.';
@@ -297,7 +343,7 @@ function autoOn() {
     } catch (e) { instant = ' Could not watch Lymm\'s sheet live (' + e.message + '), so their changes arrive within 5 minutes.'; }
   }
   toast_('Automatic updates on: the sheet pulls Lymm\'s list every 5 minutes.' + instant
-    + (String(cfg['Email tickets']).toLowerCase() === 'on' ? ' Tickets are emailed as soon as a guest is marked paid.' : ' Ticket emails are Off in Settings.'));
+    + (String(cfg['Email tickets']).toLowerCase() === 'on' ? ' ' + (sendWindow_(cfg).msg || 'Tickets are emailed as soon as a guest is marked paid.') : ' Ticket emails are Off in Settings.'));
 }
 function autoOff() { autoOff_(); toast_('Automatic updates off.'); }
 function autoOff_() { ScriptApp.getProjectTriggers().forEach(function (t) { if (AUTO_HANDLERS.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); }); }
@@ -327,7 +373,11 @@ function onAnyEdit(e) {
 function addMissingSettings_(s) {
   var have = {}; s.getRange(1, 1, s.getLastRow(), 1).getValues().forEach(function (v) { have[v[0]] = 1; });
   var add = SETTINGS.filter(function (x) { return !have[x[0]]; });
-  if (add.length) s.getRange(s.getLastRow() + 1, 1, add.length, 3).setValues(add);
+  if (add.length) {
+    var at = s.getLastRow() + 1;
+    s.getRange(at, 2, add.length, 1).setNumberFormat('@'); // keep dates as typed
+    s.getRange(at, 1, add.length, 3).setValues(add);
+  }
 }
 
 function fillLinks_(r, cfg) {
@@ -452,7 +502,8 @@ function settings_() {
   var s = gate_().getSheetByName('Settings');
   if (!s) throw new Error('Run Gate > Set up this sheet first.');
   addMissingSettings_(s);
-  var o = {}; s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 2).getDisplayValues().forEach(function (r) { o[r[0]] = String(r[1]).trim(); });
+  var rg = s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 2), raw = rg.getValues();
+  var o = { _raw: {} }; rg.getDisplayValues().forEach(function (r, i) { o[r[0]] = String(r[1]).trim(); o._raw[r[0]] = raw[i][1]; });
   return o;
 }
 // The gate spreadsheet, also when a trigger from Lymm's sheet is running.
