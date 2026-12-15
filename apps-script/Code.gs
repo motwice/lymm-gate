@@ -10,7 +10,7 @@
 
 var TZ = 'Asia/Riyadh';
 var GUEST_HEADERS = ['Code', 'Name', 'Phone', 'Type', 'Approved', 'Paid', 'Gate status', 'Checked in', 'Checked in by',
-  'Ticket link', 'WhatsApp link', 'Notes', 'Source key', 'In (ms)', 'Email', 'Ticket emailed'];
+  'Ticket link', 'Notes', 'Source key', 'In (ms)', 'Email', 'Ticket emailed'];
 var G = {}; GUEST_HEADERS.forEach(function (h, i) { G[h] = i; });
 var LOG_HEADERS = ['Received', 'Scanned', 'Code', 'Name', 'Gate', 'Action', 'Result', 'Event id'];
 var SETTINGS = [
@@ -26,14 +26,14 @@ var SETTINGS = [
   ['Yes values', 'yes, y, true, approved, paid, done, ✓, ✅, 1', 'What counts as yes in the Approved and Paid columns'],
   ['Code prefix', 'LYM', 'Start of every ticket code'],
   ['Site link', 'https://motwice.github.io/lymm-gate/', 'Address of the gate website, ending with /'],
-  ['Event name', 'NYE Marathon', 'Used in the WhatsApp message and email'],
+  ['Event name', 'NYE Marathon', 'Used in the ticket email'],
   ['Event dates', '1 – 3 Jan 2027 · Riyadh', 'Shown in the ticket email'],
-  ['Email tickets', 'Off', 'On = every Ready guest with an email gets their ticket automatically, once. Off = nothing is emailed'],
+  ['Email tickets', 'Off', 'On = every Ready guest with an email gets their ticket automatically, once, from the "Send tickets from" time onwards. Off = nothing is emailed'],
+  ['Send tickets from', '31 Dec 2026 12:00', 'No ticket email goes to guests before this date and time (Riyadh time), e.g. 31 Dec 2026 12:00. At that moment every Ready guest is emailed; anyone marked paid after that gets theirs within seconds'],
   ['Email sender name', 'Lymm', 'Name guests see as the sender'],
-  ['Send from address', '', 'Optional. Lymm\'s address, only if it is set up in this Gmail under Settings > Accounts > Send mail as. Empty = sends from this Google account'],
+  ['Send from address', '', 'Optional. Lymm\'s address (e.g. info@lymm.co), only once it is set up and verified in this Gmail under Settings > Accounts > Send mail as. Empty = sends from this Google account. If it is filled in but not set up, no ticket is sent until it is fixed'],
   ['Reply-to address', '', 'Where guest replies go, e.g. Lymm\'s email'],
-  ['Email subject', 'You\'re in! Your ticket for {event}', 'Subject line. {first}, {name}, {event} are filled in'],
-  ['WhatsApp message', 'Hi {first}, you\'re on the list for {event}. This is your personal entry code, show it at the gate and take a screenshot in case there\'s no signal: {link}', 'Text sent with each ticket. {first}, {name}, {event}, {link} are filled in']
+  ['Email subject', 'You\'re in! Your ticket for {event}', 'Subject line. {first}, {name}, {event} are filled in']
 ];
 
 /* ---------------- Menu ---------------- */
@@ -45,7 +45,8 @@ function onOpen() {
     .addSeparator()
     .addItem('Send me a test ticket email', 'sendTestEmail')
     .addItem('Send ticket emails now', 'sendTicketsNow')
-    .addItem('Turn on automatic updates (every 10 min)', 'autoOn')
+    .addItem('Send ticket to selected guest(s) now', 'sendSelectedNow')
+    .addItem('Turn on automatic updates (instant + every 5 min)', 'autoOn')
     .addItem('Turn off automatic updates', 'autoOff')
     .addSeparator()
     .addItem('Show check-in totals', 'showTotals')
@@ -54,6 +55,7 @@ function onOpen() {
 
 function setup() {
   var ss = SpreadsheetApp.getActive();
+  PropertiesService.getScriptProperties().setProperty('GATE_SHEET_ID', ss.getId());
   ss.setSpreadsheetTimeZone(TZ);
   var g = sheet_('Guests', GUEST_HEADERS);
   g.getRange(1, 1, 1, GUEST_HEADERS.length).setValues([GUEST_HEADERS]).setFontWeight('bold');
@@ -114,6 +116,7 @@ function importGuests() {
   }
   var cName = col(cfg['Name column'], true), cPhone = col(cfg['Phone column'], false), cType = col(cfg['Type column'], false);
   var cEmail = col(cfg['Email column'], false);
+  var emailWarn = cfg['Email column'] && !cEmail ? ' Email column "' + cfg['Email column'] + '" not found in Lymm\'s sheet, so no emails can be sent. Fix it in Settings.' : '';
   var cAppr = col(cfg['Approved column'], true), cPaid = col(cfg['Paid column'], true);
   var yes = String(cfg['Yes values'] || '').toLowerCase().split(',').map(function (s) { return s.trim(); }).filter(String);
   function get(row, cols) { return cols ? cols.map(function (i) { return String(row[i] || '').trim(); }).filter(String).join(' ') : ''; }
@@ -121,7 +124,7 @@ function importGuests() {
 
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
   try {
-    var gs = SpreadsheetApp.getActive().getSheetByName('Guests');
+    var gs = gate_().getSheetByName('Guests');
     var data = gs.getLastRow() > 1 ? gs.getRange(2, 1, gs.getLastRow() - 1, GUEST_HEADERS.length).getValues() : [];
     var byKey = {}, codes = {};
     data.forEach(function (r, i) { if (r[G['Source key']]) byKey[r[G['Source key']]] = i; codes[r[G['Code']]] = 1; });
@@ -159,22 +162,67 @@ function importGuests() {
   } finally { lock.releaseLock(); }
   var mailed = String(cfg['Email tickets']).toLowerCase() === 'on' ? sendTickets_(cfg) : null;
   var msg = added + ' new, ' + updated + ' updated' + (removed ? ', ' + removed + ' no longer on Lymm\'s sheet (kept, marked in Notes)' : '') + '.'
-    + (mailed ? ' ' + mailed : '');
+    + (mailed ? ' ' + mailed : '') + emailWarn;
   toast_(msg);
   return msg;
 }
 
 /* ---------------- Ticket emails ---------------- */
-function sendTicketsNow() { toast_(sendTickets_(settings_())); }
+function sendTicketsNow() {
+  var cfg = settings_(), gate = sendWindow_(cfg);
+  if (!gate.open) {
+    var ui = SpreadsheetApp.getUi();
+    if (ui.alert('Send tickets early?', gate.msg + '\n\nSend every Ready guest their ticket NOW anyway?', ui.ButtonSet.YES_NO) !== ui.Button.YES) return;
+  }
+  toast_(sendTickets_(cfg, true));
+}
+
+// Whether ticket emails may go out yet ("Send tickets from" in Settings). Empty = no hold.
+function sendWindow_(cfg) {
+  var raw = cfg._raw['Send tickets from'], txt = String(cfg['Send tickets from'] || '').trim();
+  if (!txt) return { open: true, msg: '' };
+  var when = raw instanceof Date ? raw : null;
+  if (!when) {
+    ['d MMM yyyy HH:mm', 'd MMMM yyyy HH:mm', 'd MMM yyyy', 'd MMMM yyyy', 'yyyy-MM-dd HH:mm', 'yyyy-MM-dd', 'd/M/yyyy HH:mm', 'd/M/yyyy'].some(function (f) {
+      try { when = Utilities.parseDate(txt, TZ, f); } catch (e) { when = null; }
+      return when && !isNaN(when.getTime());
+    });
+  }
+  if (!when || isNaN(when.getTime())) return { open: false, msg: 'Ticket emails are on hold: "Send tickets from" in Settings (' + txt + ') is not a date I can read. Use e.g. 31 Dec 2026 12:00.' };
+  if (Date.now() < when.getTime()) return { open: false, msg: 'Ticket emails are on hold until ' + Utilities.formatDate(when, TZ, 'EEE d MMM yyyy HH:mm') + ' (Riyadh time).' };
+  return { open: true, msg: '' };
+}
+
+// For the door: email the selected guests right now, whatever the date, even if they were emailed before.
+function sendSelectedNow() {
+  var ui = SpreadsheetApp.getUi(), cfg = settings_(), s = gate_().getActiveSheet(), rg = gate_().getActiveRange();
+  if (s.getName() !== 'Guests' || !rg || rg.getRow() < 2) { ui.alert('Select the guest row(s) in the Guests tab first.'); return; }
+  var problem = checkSender_(cfg); if (problem) { ui.alert(problem); return; }
+  var first = rg.getRow(), rows = s.getRange(first, 1, rg.getNumRows(), GUEST_HEADERS.length).getValues();
+  var sent = [], skipped = [];
+  rows.forEach(function (r, k) {
+    if (!r[G['Code']]) return;
+    fillLinks_(r, cfg);
+    var email = String(r[G['Email']]).trim();
+    if (status_(r) !== 'ok') { skipped.push(r[G['Name']] + ' (' + r[G['Gate status']] + ')'); return; }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) { skipped.push(r[G['Name']] + ' (no email)'); return; }
+    sendTicketEmail_(cfg, r, email);
+    s.getRange(first + k, G['Ticket emailed'] + 1).setValue(fmt_(Date.now()));
+    sent.push(r[G['Name']]);
+  });
+  ui.alert((sent.length ? 'Sent to: ' + sent.join(', ') : 'Nothing sent.') + (skipped.length ? '\nSkipped: ' + skipped.join(', ') : ''));
+}
 
 // Emails every Ready guest who has an email address and hasn't been emailed yet. Each guest is emailed once.
-function sendTickets_(cfg) {
+function sendTickets_(cfg, force) {
+  if (!force) { var w = sendWindow_(cfg); if (!w.open) return w.msg; }
   // One sender at a time (manual click and the 10-minute timer can't both send).
   var mutex = LockService.getDocumentLock();
   if (!mutex.tryLock(1000)) return 'Ticket emails are already being sent.';
   try {
-    var gs = SpreadsheetApp.getActive().getSheetByName('Guests');
+    var gs = gate_().getSheetByName('Guests');
     var n = gs.getLastRow() - 1; if (n < 1) return 'No guests yet.';
+    var aliasProblem = checkSender_(cfg); if (aliasProblem) return 'No ticket emails sent: ' + aliasProblem;
     var data = gs.getRange(2, 1, n, GUEST_HEADERS.length).getValues();
     var sent = 0, failed = 0, waiting = 0, quota = MailApp.getRemainingDailyQuota();
     var lock = LockService.getScriptLock();
@@ -214,38 +262,37 @@ function sendTicketEmail_(cfg, r, to) {
   var code = String(r[G['Code']]), link = r[G['Ticket link']];
   var fill = function (t) { return String(t).replace(/\{first\}/g, first).replace(/\{name\}/g, name).replace(/\{event\}/g, ev); };
   var qr = qrcode(0, 'M'); qr.addData(code); qr.make();
-  var gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(8, 3).split(',')[1]), 'image/gif', 'ticket-qr.gif');
+  var gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(6, 0).split(',')[1]), 'image/gif', 'ticket-qr.gif');
   var site = String(cfg['Site link'] || ''); if (site && site.slice(-1) !== '/') site += '/';
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  // Poster layout, cut into slices so it holds together in every email app (Gmail, Outlook, Apple Mail).
+  // Lymm's poster (brand/mail2-*.jpg, from their PDF), cut into slices so it holds together in every email app.
+  // The middle slice is a background behind the guest's own QR, name and code.
   var B = site + 'brand/';
-  var RULES = ['Your barcode is unique and valid for one-time use only.', 'Present your barcode at the entrance gate.',
-    'A valid ID is required for entry.', 'Your ticket is personal and non-transferable.',
-    'Sharing the event location or your barcode with anyone else will result in automatic blacklisting.'];
+  var RULES = ['Your barcode is valid for one entry.', 'Show it at the gate.', 'Bring a valid ID.',
+    'Tickets are non-transferable.', 'Sharing the location or your barcode will result in automatic blacklisting.'];
   var F = 'font-family:Helvetica,Arial,sans-serif;';
+  var R = 'font-family:\'Arial Rounded MT Bold\',\'Trebuchet MS\',Helvetica,Arial,sans-serif;font-weight:bold;color:#cdb39a;';
+  var img = function (f, w, h, alt) { return '<img src="' + B + f + '" width="' + w + '" height="' + h + '" alt="' + esc(alt || '') + '" style="display:block;width:' + w + 'px;height:' + h + 'px;border:0">'; };
   var html =
     '<div style="background:#0d0d0d;padding:0;margin:0">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:600px;background:#0d0d0d;border-collapse:collapse">' +
-    '<tr><td colspan="2" style="padding:26px 24px 22px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
+    '<tr><td colspan="3" style="padding:26px 24px 22px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
     '<div style="font-size:22px;font-weight:800;line-height:1.2;margin-bottom:10px">You\'re in, ' + esc(first) + '! Get ready for a night to remember. &#129417;</div>' +
     'This is your official entrance ticket for ' + esc(ev) + (cfg['Event dates'] ? ' (' + esc(cfg['Event dates']) + ')' : '') + '. Please have it ready upon arrival and follow the guidelines below to ensure a smooth entry.' +
     '</td></tr>' +
-    '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-top.jpg" width="600" height="166" alt="Lymm · ' + esc(ev) + '" style="display:block;width:600px;height:166px;border:0"></td></tr>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail2-top.jpg', 600, 170, 'Lymm') + '</td></tr>' +
     '<tr>' +
-    '<td width="298" height="536" valign="top" bgcolor="#0d0d0d" background="' + B + 'mail-left.jpg" style="width:298px;height:536px;padding:0;background:#0d0d0d url(' + B + 'mail-left.jpg) top left / 298px 536px no-repeat">' +
-      '<table role="presentation" width="298" cellpadding="0" cellspacing="0" border="0" style="width:298px;border-collapse:collapse">' +
-      '<tr><td height="300" valign="middle" style="height:280px;padding:0 10px 20px 36px;line-height:0">' +
-        '<img src="' + B + 'mail-rules.png" width="254" height="222" alt="' + esc(RULES.join(' ')) + '" style="display:block;width:254px;height:222px;border:0"></td></tr>' +
-      '<tr><td height="236" valign="top" align="center" style="height:236px;padding:0 20px 0 36px;' + F + 'text-align:center">' +
-        '<div style="background:#dccfb4;padding:6px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="150" height="150" style="display:block;width:150px;height:150px;border:0"></div>' +
-        '<div style="font-size:16px;font-weight:800;color:#dccfb4;margin-top:9px;line-height:1.15">' + esc(name) + '</div>' +
-        '<div style="font-family:Menlo,Consolas,monospace;font-size:11px;letter-spacing:2px;color:#a89d88;margin-top:3px">' + esc(code) + '</div>' +
-      '</td></tr></table>' +
+    '<td width="200" style="width:200px;padding:0;line-height:0">' + img('mail2-left.jpg', 200, 280) + '</td>' +
+    '<td width="200" height="280" valign="top" align="center" bgcolor="#141414" background="' + B + 'mail2-mid.jpg" style="width:200px;height:280px;padding:14px 0 0;text-align:center;background:#141414 url(' + B + 'mail2-mid.jpg) top left / 200px 280px no-repeat">' +
+      '<div style="background:#e7d7b3;padding:8px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="135" height="135" style="display:block;width:135px;height:135px;border:0"></div>' +
+      '<div style="' + R + 'font-size:17px;line-height:1.2;margin-top:12px;text-transform:lowercase">' + esc(name) + '</div>' +
+      '<div style="' + R + 'font-size:15px;line-height:1.3;margin-top:3px">' + esc(code) + '</div>' +
+      (link ? '<div style="' + R + 'font-size:15px;line-height:1.3;margin-top:3px"><a href="' + link + '" style="color:#cdb39a;text-decoration:none">link</a></div>' : '') +
     '</td>' +
-    '<td width="302" style="width:302px;padding:0;line-height:0"><img src="' + B + 'mail-eye.jpg" width="302" height="536" alt="" style="display:block;width:302px;height:536px;border:0"></td>' +
+    '<td width="200" style="width:200px;padding:0;line-height:0">' + img('mail2-right.jpg', 200, 280) + '</td>' +
     '</tr>' +
-    '<tr><td colspan="2" style="padding:0;line-height:0"><img src="' + B + 'mail-bottom.jpg" width="600" height="98" alt="Riyadh" style="display:block;width:600px;height:98px;border:0"></td></tr>' +
-    '<tr><td colspan="2" style="padding:22px 24px 30px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail2-bottom.jpg', 600, 300, RULES.join(' ')) + '</td></tr>' +
+    '<tr><td colspan="3" style="padding:22px 24px 30px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
     'Respect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!<br><br>See you on the dance floor!<br><br>' +
     '<b style="color:#d8c870">Screenshot this email.</b> There may be no signal at the entrance.' +
     (link ? '<br><br><a href="' + link + '" style="color:#dccfb4">Open your ticket in the browser</a>' : '') +
@@ -255,8 +302,7 @@ function sendTicketEmail_(cfg, r, to) {
   if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];
   var from = String(cfg['Send from address'] || '').trim().toLowerCase();
   if (from) {
-    var aliases = GmailApp.getAliases().map(function (a) { return a.toLowerCase(); });
-    if (aliases.indexOf(from) < 0) throw new Error('"' + from + '" is not set up under Gmail Settings > Accounts > Send mail as');
+    var problem = checkSender_(cfg); if (problem) throw new Error(problem);
     opts.from = from;
     GmailApp.sendEmail(to, fill(cfg['Email subject'] || 'Your ticket for {event}'), plain, opts);
   } else {
@@ -264,19 +310,72 @@ function sendTicketEmail_(cfg, r, to) {
   }
 }
 
+// Returns why tickets can't be sent from the "Send from address", or '' when it's fine (or empty).
+function checkSender_(cfg) {
+  var from = String(cfg['Send from address'] || '').trim().toLowerCase();
+  if (!from) return '';
+  var aliases = GmailApp.getAliases().map(function (a) { return a.toLowerCase(); });
+  return aliases.indexOf(from) >= 0 ? '' : '"' + from + '" is not set up in this Gmail under Settings > Accounts > Send mail as. Set it up, or empty "Send from address" in Settings.';
+}
+
 /* ---------------- Automatic updates ---------------- */
+// Three triggers: an edit in Lymm's sheet (e.g. Paid ticked) pulls the list and emails the ticket at once;
+// an edit in our Guests tab emails any guest who just became Ready; a 5-minute timer catches new form sign-ups
+// and anything an edit trigger missed.
+var AUTO_HANDLERS = ['autoRun', 'onAnyEdit'];
 function autoOn() {
   autoOff_();
-  ScriptApp.newTrigger('autoRun').timeBased().everyMinutes(10).create();
-  toast_('Automatic updates on: every 10 minutes the sheet pulls Lymm\'s list' + (String(settings_()['Email tickets']).toLowerCase() === 'on' ? ' and emails new tickets.' : '. Ticket emails are Off in Settings.'));
+  var cfg = settings_(), ss = gate_();
+  PropertiesService.getScriptProperties().setProperty('GATE_SHEET_ID', ss.getId());
+  ScriptApp.newTrigger('autoRun').timeBased().everyMinutes(5).create();
+  ScriptApp.newTrigger('onAnyEdit').forSpreadsheet(ss).onEdit().create();
+  var instant = '';
+  if (cfg['Lymm sheet link']) {
+    try {
+      var src = SpreadsheetApp.openByUrl(cfg['Lymm sheet link']);
+      if (src.getId() !== ss.getId()) {
+        ScriptApp.newTrigger('onAnyEdit').forSpreadsheet(src).onEdit().create();
+        ScriptApp.newTrigger('autoRun').forSpreadsheet(src).onFormSubmit().create();
+      }
+      instant = ' Changes in Lymm\'s sheet are picked up instantly.';
+    } catch (e) { instant = ' Could not watch Lymm\'s sheet live (' + e.message + '), so their changes arrive within 5 minutes.'; }
+  }
+  toast_('Automatic updates on: the sheet pulls Lymm\'s list every 5 minutes.' + instant
+    + (String(cfg['Email tickets']).toLowerCase() === 'on' ? ' ' + (sendWindow_(cfg).msg || 'Tickets are emailed as soon as a guest is marked paid.') : ' Ticket emails are Off in Settings.'));
 }
 function autoOff() { autoOff_(); toast_('Automatic updates off.'); }
-function autoOff_() { ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'autoRun') ScriptApp.deleteTrigger(t); }); }
+function autoOff_() { ScriptApp.getProjectTriggers().forEach(function (t) { if (AUTO_HANDLERS.indexOf(t.getHandlerFunction()) >= 0) ScriptApp.deleteTrigger(t); }); }
 function autoRun() { importGuests(); }
+
+// Installable edit trigger (not the simple onEdit, which isn't allowed to send email).
+function onAnyEdit(e) {
+  var ss = e && e.source;
+  if (!ss) return;
+  if (ss.getId() !== gate_().getId()) { importGuests(); return; } // an edit in Lymm's sheet
+  var s = e.range.getSheet(), cfg = settings_();
+  if (cfg['Lymm sheet tab'] && s.getName() === cfg['Lymm sheet tab']) { importGuests(); return; } // test list kept in this file
+  if (s.getName() !== 'Guests' || e.range.getRow() < 2) return;
+  var c = e.range.getColumn(), last = c + e.range.getNumColumns() - 1;
+  var watch = [G['Approved'], G['Paid'], G['Notes'], G['Email']].map(function (x) { return x + 1; });
+  if (!watch.some(function (w) { return w >= c && w <= last; })) return;
+  if (String(cfg['Email tickets']).toLowerCase() !== 'on') return;
+  // Make sure the edited rows' status is up to date before sending (the simple onEdit may not have run yet).
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  try {
+    var rg = s.getRange(e.range.getRow(), 1, e.range.getNumRows(), GUEST_HEADERS.length), rows = rg.getValues();
+    rows.forEach(function (r) { if (r[G['Code']]) fillLinks_(r, cfg); });
+    rg.setValues(rows);
+  } finally { lock.releaseLock(); }
+  toast_(sendTickets_(cfg));
+}
 function addMissingSettings_(s) {
   var have = {}; s.getRange(1, 1, s.getLastRow(), 1).getValues().forEach(function (v) { have[v[0]] = 1; });
   var add = SETTINGS.filter(function (x) { return !have[x[0]]; });
-  if (add.length) s.getRange(s.getLastRow() + 1, 1, add.length, 3).setValues(add);
+  if (add.length) {
+    var at = s.getLastRow() + 1;
+    s.getRange(at, 2, add.length, 1).setNumberFormat('@'); // keep dates as typed
+    s.getRange(at, 1, add.length, 3).setValues(add);
+  }
 }
 
 function fillLinks_(r, cfg) {
@@ -287,12 +386,7 @@ function fillLinks_(r, cfg) {
     if (site.slice(-1) !== '/') site += '/';
     var link = site + 't.html#' + r[G['Code']] + '/' + encodeURIComponent(r[G['Name']]);
     r[G['Ticket link']] = link;
-    var phone = intlPhone_(r[G['Phone']]);
-    var msg = String(cfg['WhatsApp message'] || '{link}')
-      .replace(/\{first\}/g, String(r[G['Name']]).split(' ')[0]).replace(/\{name\}/g, r[G['Name']])
-      .replace(/\{event\}/g, cfg['Event name'] || '').replace(/\{link\}/g, link);
-    r[G['WhatsApp link']] = phone ? 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg) : '';
-  } else { r[G['Ticket link']] = ''; r[G['WhatsApp link']] = ''; }
+  } else { r[G['Ticket link']] = ''; }
 }
 
 function status_(r) {
@@ -338,7 +432,7 @@ function doPost(e) {
 
 function sync_(req) {
   var events = (req.events || []).slice(0, 500);
-  var ss = SpreadsheetApp.getActive();
+  var ss = gate_();
   var gs = ss.getSheetByName('Guests'), ls = ss.getSheetByName('Check-ins');
   var done = [], dupes = [];
   var lock = LockService.getScriptLock(); lock.waitLock(25000);
@@ -391,21 +485,29 @@ function sync_(req) {
 
 /* ---------------- Helpers ---------------- */
 function showTotals() {
-  var gs = SpreadsheetApp.getActive().getSheetByName('Guests');
+  var gs = gate_().getSheetByName('Guests');
   var data = gs.getLastRow() > 1 ? gs.getRange(2, 1, gs.getLastRow() - 1, GUEST_HEADERS.length).getValues() : [];
   var ready = 0, inside = 0, notPaid = 0, notAppr = 0;
   data.forEach(function (r) { var s = status_(r); if (s === 'ok') ready++; if (s === 'unpaid') notPaid++; if (s === 'unapproved') notAppr++; if (r[G['In (ms)']]) inside++; });
   SpreadsheetApp.getUi().alert('Checked in: ' + inside + ' of ' + ready + ' ready guests\nNot paid: ' + notPaid + '\nNot approved: ' + notAppr);
 }
 function settings_() {
-  var s = SpreadsheetApp.getActive().getSheetByName('Settings');
+  var s = gate_().getSheetByName('Settings');
   if (!s) throw new Error('Run Gate > Set up this sheet first.');
   addMissingSettings_(s);
-  var o = {}; s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 2).getDisplayValues().forEach(function (r) { o[r[0]] = String(r[1]).trim(); });
+  var rg = s.getRange(2, 1, Math.max(1, s.getLastRow() - 1), 2), raw = rg.getValues();
+  var o = { _raw: {} }; rg.getDisplayValues().forEach(function (r, i) { o[r[0]] = String(r[1]).trim(); o._raw[r[0]] = raw[i][1]; });
   return o;
 }
+// The gate spreadsheet, also when a trigger from Lymm's sheet is running.
+var GATE_SS_;
+function gate_() {
+  if (GATE_SS_) return GATE_SS_;
+  var id = PropertiesService.getScriptProperties().getProperty('GATE_SHEET_ID');
+  return (GATE_SS_ = id ? SpreadsheetApp.openById(id) : SpreadsheetApp.getActive());
+}
 function sheet_(name, headers) {
-  var ss = SpreadsheetApp.getActive(), s = ss.getSheetByName(name) || ss.insertSheet(name);
+  var ss = gate_(), s = ss.getSheetByName(name) || ss.insertSheet(name);
   if (s.getLastRow() === 0) {
     s.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold');
     s.setFrozenRows(1);
@@ -413,7 +515,7 @@ function sheet_(name, headers) {
   return s;
 }
 function fmt_(ms) { return Utilities.formatDate(new Date(Number(ms)), TZ, 'EEE d MMM HH:mm'); }
-function toast_(m) { SpreadsheetApp.getActive().toast(m, 'Gate', 8); }
+function toast_(m) { try { gate_().toast(m, 'Gate', 8); } catch (e) { Logger.log(m); } }
 function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
 
