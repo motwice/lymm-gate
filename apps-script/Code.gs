@@ -281,15 +281,17 @@ function sendTicketEmail_(cfg, r, to) {
     'This is your official entrance ticket for ' + esc(ev) + (cfg['Event dates'] ? ' (' + esc(cfg['Event dates']) + ')' : '') + '. Please have it ready upon arrival and follow the guidelines below to ensure a smooth entry.' +
     '</td></tr>' +
     '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail2-top.jpg', 600, 170, 'Lymm') + '</td></tr>' +
+    // Every cell in this row is exactly 280px tall with no padding, so the three pieces line up in Gmail too.
     '<tr>' +
-    '<td width="200" style="width:200px;padding:0;line-height:0">' + img('mail2-left.jpg', 200, 280) + '</td>' +
-    '<td width="200" height="280" valign="top" align="center" bgcolor="#141414" background="' + B + 'mail2-mid.jpg" style="width:200px;height:280px;padding:14px 0 0;text-align:center;background:#141414 url(' + B + 'mail2-mid.jpg) top left / 200px 280px no-repeat">' +
+    '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail2-left.jpg', 200, 280) + '</td>' +
+    '<td width="200" height="280" valign="top" align="center" bgcolor="#151515" background="' + B + 'mail2-mid.jpg" style="width:200px;height:280px;padding:0;text-align:center;background:#151515 url(' + B + 'mail2-mid.jpg) top left / 200px 280px no-repeat">' +
+      '<div style="height:14px;line-height:14px;font-size:1px">&nbsp;</div>' +
       '<div style="background:#e7d7b3;padding:8px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="135" height="135" style="display:block;width:135px;height:135px;border:0"></div>' +
       '<div style="' + R + 'font-size:17px;line-height:1.2;margin-top:12px;text-transform:lowercase">' + esc(name) + '</div>' +
       '<div style="' + R + 'font-size:15px;line-height:1.3;margin-top:3px">' + esc(code) + '</div>' +
       (link ? '<div style="' + R + 'font-size:15px;line-height:1.3;margin-top:3px"><a href="' + link + '" style="color:#cdb39a;text-decoration:none">link</a></div>' : '') +
     '</td>' +
-    '<td width="200" style="width:200px;padding:0;line-height:0">' + img('mail2-right.jpg', 200, 280) + '</td>' +
+    '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail2-right.jpg', 200, 280) + '</td>' +
     '</tr>' +
     '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail2-bottom.jpg', 600, 300, RULES.join(' ')) + '</td></tr>' +
     '<tr><td colspan="3" style="padding:22px 24px 30px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
