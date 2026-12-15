@@ -10,7 +10,7 @@
 
 var TZ = 'Asia/Riyadh';
 var GUEST_HEADERS = ['Code', 'Name', 'Phone', 'Type', 'Approved', 'Paid', 'Gate status', 'Checked in', 'Checked in by',
-  'Ticket link', 'WhatsApp link', 'Notes', 'Source key', 'In (ms)', 'Email', 'Ticket emailed'];
+  'Ticket link', 'Notes', 'Source key', 'In (ms)', 'Email', 'Ticket emailed'];
 var G = {}; GUEST_HEADERS.forEach(function (h, i) { G[h] = i; });
 var LOG_HEADERS = ['Received', 'Scanned', 'Code', 'Name', 'Gate', 'Action', 'Result', 'Event id'];
 var SETTINGS = [
@@ -26,15 +26,14 @@ var SETTINGS = [
   ['Yes values', 'yes, y, true, approved, paid, done, ✓, ✅, 1', 'What counts as yes in the Approved and Paid columns'],
   ['Code prefix', 'LYM', 'Start of every ticket code'],
   ['Site link', 'https://motwice.github.io/lymm-gate/', 'Address of the gate website, ending with /'],
-  ['Event name', 'NYE Marathon', 'Used in the WhatsApp message and email'],
+  ['Event name', 'NYE Marathon', 'Used in the ticket email'],
   ['Event dates', '1 – 3 Jan 2027 · Riyadh', 'Shown in the ticket email'],
   ['Email tickets', 'Off', 'On = every Ready guest with an email gets their ticket automatically, once, from the "Send tickets from" time onwards. Off = nothing is emailed'],
   ['Send tickets from', '31 Dec 2026 12:00', 'No ticket email goes to guests before this date and time (Riyadh time), e.g. 31 Dec 2026 12:00. At that moment every Ready guest is emailed; anyone marked paid after that gets theirs within seconds'],
   ['Email sender name', 'Lymm', 'Name guests see as the sender'],
   ['Send from address', '', 'Optional. Lymm\'s address (e.g. info@lymm.co), only once it is set up and verified in this Gmail under Settings > Accounts > Send mail as. Empty = sends from this Google account. If it is filled in but not set up, no ticket is sent until it is fixed'],
   ['Reply-to address', '', 'Where guest replies go, e.g. Lymm\'s email'],
-  ['Email subject', 'You\'re in! Your ticket for {event}', 'Subject line. {first}, {name}, {event} are filled in'],
-  ['WhatsApp message', 'Hi {first}, you\'re on the list for {event}. This is your personal entry code, show it at the gate and take a screenshot in case there\'s no signal: {link}', 'Text sent with each ticket. {first}, {name}, {event}, {link} are filled in']
+  ['Email subject', 'You\'re in! Your ticket for {event}', 'Subject line. {first}, {name}, {event} are filled in']
 ];
 
 /* ---------------- Menu ---------------- */
@@ -388,12 +387,7 @@ function fillLinks_(r, cfg) {
     if (site.slice(-1) !== '/') site += '/';
     var link = site + 't.html#' + r[G['Code']] + '/' + encodeURIComponent(r[G['Name']]);
     r[G['Ticket link']] = link;
-    var phone = intlPhone_(r[G['Phone']]);
-    var msg = String(cfg['WhatsApp message'] || '{link}')
-      .replace(/\{first\}/g, String(r[G['Name']]).split(' ')[0]).replace(/\{name\}/g, r[G['Name']])
-      .replace(/\{event\}/g, cfg['Event name'] || '').replace(/\{link\}/g, link);
-    r[G['WhatsApp link']] = phone ? 'https://wa.me/' + phone + '?text=' + encodeURIComponent(msg) : '';
-  } else { r[G['Ticket link']] = ''; r[G['WhatsApp link']] = ''; }
+  } else { r[G['Ticket link']] = ''; }
 }
 
 function status_(r) {
