@@ -302,7 +302,8 @@ function sendTicketEmail_(cfg, r, to) {
   var B = site + 'brand/';
   // Lymm's message, shown as text above the poster.
   var INTRO = 'You\'re in! Get ready for a night to remember.';
-  var LEAD = 'This is your official entrance ticket. Please have it ready upon arrival and follow the guidelines below to ensure a smooth entry:';
+  var LEAD = ['This is your official entrance ticket. Please have it screenshotted and ready upon arrival.',
+    'We ask you to please follow the guidelines below to ensure a smooth entry:'];
   var RULES = ['Your barcode is unique and valid for one-time use only.', 'Present your barcode at the entrance gate.',
     'A valid ID is required for entry.', 'Your ticket is personal and non-transferable.',
     'Sharing the event location or your barcode with anyone else will result in automatic blacklisting.'];
@@ -334,8 +335,8 @@ function sendTicketEmail_(cfg, r, to) {
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:600px;background:#0d0d0d;border-collapse:collapse">' +
     '<tr><td colspan="3" style="padding:26px 24px 24px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
     '<div style="font-size:22px;font-weight:800;line-height:1.25;margin-bottom:12px">' + esc(INTRO) + ' &#129417;</div>' +
-    '<div style="margin-bottom:12px">' + esc(LEAD) + '</div>' +
-    '<div style="margin-bottom:12px">' + RULES.map(esc).join('<br>') + '</div>' +
+    LEAD.map(function (t) { return '<div style="margin-bottom:12px">' + esc(t) + '</div>'; }).join('') +
+    '<ul style="margin:0 0 12px;padding:0 0 0 22px">' + RULES.map(function (t) { return '<li style="margin:0 0 6px">' + esc(t) + '</li>'; }).join('') + '</ul>' +
     OUTRO.map(function (t, i) { return '<div' + (i < OUTRO.length - 1 ? ' style="margin-bottom:12px"' : '') + '>' + esc(t) + '</div>'; }).join('') +
     '</td></tr>' +
     '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail4-top.jpg', 600, 170, 'Lymm. SCREENSHOT THIS IMAGE, THERE MAY BE NO SIGNAL AT THE ENTRANCE') + '</td></tr>' +
@@ -360,7 +361,7 @@ function sendTicketEmail_(cfg, r, to) {
     '<tr><td colspan="3" style="padding:16px 24px 24px;' + F + 'color:#a89d88;font-size:13px;line-height:1.5;text-align:center">' +
     (link ? '<a href="' + link + '" style="color:#a89d88">Open your ticket in the browser</a>' : '') +
     '</td></tr></table></div>';
-  var plain = INTRO + '\n\n' + LEAD + '\n\n' + RULES.join('\n') + '\n\n' + OUTRO.join('\n\n') + '\n\nYour entry code: ' + code + ' (one-time use)\n' + (link ? 'Your ticket: ' + link + '\n' : '') + 'Location: ' + LOCATION + '\n';
+  var plain = INTRO + '\n\n' + LEAD.join('\n\n') + '\n\n' + RULES.map(function (t) { return '* ' + t; }).join('\n') + '\n\n' + OUTRO.join('\n\n') + '\n\nYour entry code: ' + code + ' (one-time use)\n' + (link ? 'Your ticket: ' + link + '\n' : '') + 'Location: ' + LOCATION + '\n';
   var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
   if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];
   var from = String(cfg['Send from address'] || '').trim().toLowerCase();
