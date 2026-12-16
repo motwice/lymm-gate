@@ -17,7 +17,7 @@ var GUEST_HEADERS = ['Code', 'Name', 'Phone', 'Type', 'Approved', 'Paid', 'Gate 
 var G = {}; GUEST_HEADERS.forEach(function (h, i) { G[h] = i; });
 var LOG_HEADERS = ['Received', 'Scanned', 'Code', 'Name', 'Gate', 'Action', 'Result', 'Event id'];
 var SETTINGS = [
-  ['Lymm sheet link', '', 'Paste the link to Lymm\'s guest sheet (read only, this app never writes to it)'],
+  ['Lymm sheet link', '', 'Paste the link to Lymm\'s guest sheet. The app only reads it, apart from the Check-in column below'],
   ['Lymm sheet tab', '', 'Tab name in Lymm\'s sheet. Leave empty to use the first tab'],
   ['Header row', '1', 'Row number of the column titles in Lymm\'s sheet'],
   ['Name column', 'Name', 'Column title in Lymm\'s sheet (or two titles joined with +, e.g. First name+Last name)'],
@@ -27,6 +27,8 @@ var SETTINGS = [
   ['Approved column', 'Approved', 'Column title. Leave empty if everyone on the sheet is approved'],
   ['Paid column', 'Paid', 'Column title. Leave empty if payment is not tracked'],
   ['Yes values', 'yes, y, true, approved, paid, done, ✓, ✅, 1', 'What counts as yes in the Approved and Paid columns'],
+  ['Check-in column', 'Check IN', 'Column title in Lymm\'s sheet where a scan at the gate writes the Check-in value. Leave empty to never write to Lymm\'s sheet'],
+  ['Check-in value', 'YES', 'What is written in that column when a guest is scanned in (cleared again if the scan is undone)'],
   ['Code prefix', 'LYM', 'Start of every ticket code'],
   ['Site link', 'https://motwice.github.io/lymm-gate/', 'Address of the gate website, ending with /'],
   ['Event name', 'NYE Marathon', 'Used in the ticket email'],
@@ -101,28 +103,12 @@ function onEdit(e) {
 /* ---------------- Import from Lymm's sheet (read only) ---------------- */
 function importGuests() {
   var cfg = settings_();
-  if (!cfg['Lymm sheet link']) throw new Error('Paste the link to Lymm\'s guest sheet in the Settings tab first.');
-  var src = SpreadsheetApp.openByUrl(cfg['Lymm sheet link']);
-  var tab = cfg['Lymm sheet tab'] ? src.getSheetByName(cfg['Lymm sheet tab']) : src.getSheets()[0];
-  if (!tab) throw new Error('Tab "' + cfg['Lymm sheet tab'] + '" not found in Lymm\'s sheet.');
-  var values = tab.getDataRange().getDisplayValues();
-  var hr = Math.max(1, parseInt(cfg['Header row'], 10) || 1) - 1;
-  var head = values[hr].map(function (h) { return String(h).trim().toLowerCase(); });
-  function col(title, required) {
-    if (!title) return null;
-    var parts = String(title).split('+').map(function (t) {
-      var i = head.indexOf(t.trim().toLowerCase());
-      if (i < 0 && required) throw new Error('Column "' + t.trim() + '" not found in Lymm\'s sheet. Columns there: ' + values[hr].filter(String).join(', '));
-      return i;
-    }).filter(function (i) { return i >= 0; });
-    return parts.length ? parts : null;
-  }
+  var L = lymmSheet_(cfg), values = L.values, hr = L.hr, col = L.col, get = L.get;
   var cName = col(cfg['Name column'], true), cPhone = col(cfg['Phone column'], false), cType = col(cfg['Type column'], false);
   var cEmail = col(cfg['Email column'], false);
   var emailWarn = cfg['Email column'] && !cEmail ? ' Email column "' + cfg['Email column'] + '" not found in Lymm\'s sheet, so no emails can be sent. Fix it in Settings.' : '';
   var cAppr = col(cfg['Approved column'], true), cPaid = col(cfg['Paid column'], true);
   var yes = String(cfg['Yes values'] || '').toLowerCase().split(',').map(function (s) { return s.trim(); }).filter(String);
-  function get(row, cols) { return cols ? cols.map(function (i) { return String(row[i] || '').trim(); }).filter(String).join(' ') : ''; }
   function isYes(v) { v = String(v).trim().toLowerCase(); return yes.indexOf(v) >= 0; }
 
   var lock = LockService.getScriptLock(); lock.waitLock(30000);
@@ -133,11 +119,9 @@ function importGuests() {
     data.forEach(function (r, i) { if (r[G['Source key']]) byKey[r[G['Source key']]] = i; codes[r[G['Code']]] = 1; });
     var seen = {}, added = 0, updated = 0;
     for (var i = hr + 1; i < values.length; i++) {
-      var row = values[i], name = get(row, cName);
-      if (!name) continue;
-      var phone = get(row, cPhone), key = phone ? 'p:' + intlPhone_(phone) : 'n:' + name.toLowerCase();
-      if (seen[key]) key += '#' + i; // same phone twice: keep both
-      seen[key] = 1;
+      var row = values[i], key = sourceKey_(L, row, i, cName, cPhone, seen);
+      if (!key) continue;
+      var name = get(row, cName), phone = get(row, cPhone);
       var appr = cAppr ? isYes(get(row, cAppr)) : true, paid = cPaid ? isYes(get(row, cPaid)) : true;
       var idx = byKey[key], r;
       if (idx == null) {
@@ -168,6 +152,51 @@ function importGuests() {
     + (mailed ? ' ' + mailed : '') + emailWarn;
   toast_(msg);
   return msg;
+}
+
+// Lymm's sheet: its tab, values and a column finder. Used by the import and by the check-in write-back.
+function lymmSheet_(cfg) {
+  if (!cfg['Lymm sheet link']) throw new Error('Paste the link to Lymm\'s guest sheet in the Settings tab first.');
+  var src = SpreadsheetApp.openByUrl(cfg['Lymm sheet link']);
+  var tab = cfg['Lymm sheet tab'] ? src.getSheetByName(cfg['Lymm sheet tab']) : src.getSheets()[0];
+  if (!tab) throw new Error('Tab "' + cfg['Lymm sheet tab'] + '" not found in Lymm\'s sheet.');
+  var values = tab.getDataRange().getDisplayValues();
+  var hr = Math.max(1, parseInt(cfg['Header row'], 10) || 1) - 1;
+  var head = values[hr].map(function (h) { return String(h).trim().toLowerCase(); });
+  function col(title, required) {
+    if (!title) return null;
+    var parts = String(title).split('+').map(function (t) {
+      var i = head.indexOf(t.trim().toLowerCase());
+      if (i < 0 && required) throw new Error('Column "' + t.trim() + '" not found in Lymm\'s sheet. Columns there: ' + values[hr].filter(String).join(', '));
+      return i;
+    }).filter(function (i) { return i >= 0; });
+    return parts.length ? parts : null;
+  }
+  function get(row, cols) { return cols ? cols.map(function (i) { return String(row[i] || '').trim(); }).filter(String).join(' ') : ''; }
+  return { tab: tab, values: values, hr: hr, col: col, get: get };
+}
+
+// What ties a row of Lymm's sheet to a guest: their phone number, or their name when there is no phone.
+// The same phone twice keeps both rows (the second gets the row number added).
+function sourceKey_(L, row, i, cName, cPhone, seen) {
+  var name = L.get(row, cName); if (!name) return null;
+  var phone = L.get(row, cPhone), key = phone ? 'p:' + intlPhone_(phone) : 'n:' + name.toLowerCase();
+  if (seen[key]) key += '#' + i;
+  seen[key] = 1;
+  return key;
+}
+
+// After a scan, writes the check-in into Lymm's sheet ("Check-in column" in Settings), e.g. YES, or clears it on undo.
+function markCheckIns_(cfg, marks) {
+  if (!marks.length || !cfg['Check-in column'] || !cfg['Lymm sheet link']) return;
+  var L = lymmSheet_(cfg), cIn = L.col(cfg['Check-in column'], false);
+  if (!cIn) throw new Error('Check-in column "' + cfg['Check-in column'] + '" not found in Lymm\'s sheet.');
+  var cName = L.col(cfg['Name column'], true), cPhone = L.col(cfg['Phone column'], false), seen = {}, rowOf = {};
+  for (var i = L.hr + 1; i < L.values.length; i++) { var k = sourceKey_(L, L.values[i], i, cName, cPhone, seen); if (k) rowOf[k] = i + 1; }
+  marks.forEach(function (m) {
+    var r = rowOf[m.key];
+    if (r) L.tab.getRange(r, cIn[0] + 1).setValue(m.on ? (cfg['Check-in value'] || 'YES') : '');
+  });
 }
 
 /* ---------------- Ticket emails ---------------- */
@@ -459,7 +488,7 @@ function sync_(req) {
   var events = (req.events || []).slice(0, 500);
   var ss = gate_();
   var gs = ss.getSheetByName('Guests'), ls = ss.getSheetByName('Check-ins');
-  var done = [], dupes = [];
+  var done = [], dupes = [], marks = [];
   var lock = LockService.getScriptLock(); lock.waitLock(25000);
   try {
     var n = gs.getLastRow() - 1;
@@ -480,6 +509,7 @@ function sync_(req) {
         else if (ev.a === 'in') {
           if (!r[G['In (ms)']]) {
             r[G['In (ms)']] = ev.at; r[G['Checked in']] = fmt_(ev.at); r[G['Checked in by']] = ev.gate || gate;
+            if (r[G['Source key']]) marks.push({ key: r[G['Source key']], on: true });
             result = ev.override ? 'IN (let in anyway: ' + r[G['Gate status']] + ')' : 'IN'; changed[i] = 1;
           } else if (Number(r[G['In (ms)']]) === Number(ev.at)) result = 'IN (repeat)';
           else {
@@ -490,6 +520,7 @@ function sync_(req) {
         } else if (ev.a === 'undo') {
           if (Number(r[G['In (ms)']]) === Number(ev.at0)) {
             r[G['In (ms)']] = ''; r[G['Checked in']] = ''; r[G['Checked in by']] = ''; result = 'UNDONE'; changed[i] = 1;
+            if (r[G['Source key']]) marks.push({ key: r[G['Source key']], on: false });
           } else result = 'Undo ignored (check-in was not from this scan)';
         } else result = 'Unknown action';
         log.push([now, fmt_(ev.at), ev.c, r ? r[G['Name']] : '', ev.gate || gate, ev.a, result, ev.id]);
@@ -501,6 +532,8 @@ function sync_(req) {
       if (log.length) ls.getRange(ls.getLastRow() + 1, 1, log.length, LOG_HEADERS.length).setValues(log);
     }
   } finally { lock.releaseLock(); }
+  // Outside the lock, and never allowed to break a gate sync.
+  try { markCheckIns_(settings_(), marks); } catch (err) { Logger.log('Check-in write-back failed: ' + err.message); }
   var guests = data.filter(function (r) { return r[G['Code']] && r[G['Name']]; }).map(function (r) {
     return [String(r[G['Code']]).toUpperCase(), String(r[G['Name']]), String(r[G['Phone']]), String(r[G['Type']]), status_(r),
       Number(r[G['In (ms)']]) || 0, String(r[G['Checked in by']])];
