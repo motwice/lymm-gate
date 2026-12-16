@@ -32,7 +32,7 @@ var SETTINGS = [
   ['Event name', 'NYE Marathon', 'Used in the ticket email'],
   ['Event dates', '1 – 3 Jan 2027 · Riyadh', 'Shown in the ticket email'],
   ['Email tickets', 'Off', 'On = every Ready guest with an email gets their ticket automatically, once, from the "Send tickets from" time onwards. Off = nothing is emailed'],
-  ['Send tickets from', '31 Dec 2026 12:00', 'No ticket email goes to guests before this date and time (Riyadh time), e.g. 31 Dec 2026 12:00. At that moment every Ready guest is emailed; anyone marked paid after that gets theirs within seconds'],
+  ['Send tickets from', '1 Jan 2027 10:00', 'No ticket email goes to guests before this date and time (Riyadh time), e.g. 1 Jan 2027 10:00. At that moment every Ready guest is emailed; anyone marked paid after that gets theirs within seconds'],
   ['Email sender name', 'Lymm', 'Name guests see as the sender'],
   ['Send from address', '', 'Optional. Lymm\'s address (e.g. info@lymm.co), only once it is set up and verified in this Gmail under Settings > Accounts > Send mail as. Empty = sends from this Google account. If it is filled in but not set up, no ticket is sent until it is fixed'],
   ['Reply-to address', '', 'Where guest replies go, e.g. Lymm\'s email'],
