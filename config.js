@@ -4,5 +4,5 @@ window.GATE_CONFIG = {
   ORGANIZER: "Lymm",
   EVENT_DATES: "1 – 3 Jan 2027",
   CITY: "Riyadh",
-  API_URL: "https://script.google.com/macros/s/AKfycbxbIi4tdceWUH3NI6oWRqiwzulIuK5_sbSO5pQHdsT7TkNU4pmUIuR-BqhHFcayWv2I4A/exec"
+  API_URL: "https://script.google.com/macros/s/AKfycbyaRvG_vnL8DchBjkmwPsW7OfdngoDVtLuEe0JbhIBnhNUhmcd8Qe7JP-kbzMQmB3PQ4Q/exec"
 };
