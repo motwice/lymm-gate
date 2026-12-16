@@ -271,8 +271,14 @@ function sendTicketEmail_(cfg, r, to) {
   // Lymm's poster (brand/mail2-*.jpg, from their PDF), cut into slices so it holds together in every email app.
   // The middle slice is a background behind the guest's own QR, name and code.
   var B = site + 'brand/';
-  var RULES = ['Your barcode is valid for one entry.', 'Show it at the gate.', 'Bring a valid ID.',
-    'Tickets are non-transferable.', 'Sharing the location or your barcode will result in automatic blacklisting.'];
+  // Lymm's message, drawn into brand/mail3-text.jpg in their font (tools/make-email-text.py). Kept here for the
+  // image's alt text and the plain-text version of the email. Change both together.
+  var INTRO = 'You\'re in! Get ready for a night to remember.';
+  var LEAD = 'This is your official entrance ticket. Please have it ready upon arrival and follow the guidelines below to ensure a smooth entry:';
+  var RULES = ['Your barcode is unique and valid for one-time use only.', 'Present your barcode at the entrance gate.',
+    'A valid ID is required for entry.', 'Your ticket is personal and non-transferable.',
+    'Sharing the event location or your barcode with anyone else will result in automatic blacklisting.'];
+  var OUTRO = ['Respect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!', 'See you on the dance floor!'];
   var F = 'font-family:Helvetica,Arial,sans-serif;';
   var R = 'font-family:\'Arial Rounded MT Bold\',\'Trebuchet MS\',Helvetica,Arial,sans-serif;font-weight:bold;color:#c9af97;';
   // Name, code and "link" in Lymm's font (DynaPuff). Email apps like Gmail can't load fonts, so each letter is a tiny
@@ -296,10 +302,6 @@ function sendTicketEmail_(cfg, r, to) {
   var html =
     '<div style="background:#0d0d0d;padding:0;margin:0">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:600px;background:#0d0d0d;border-collapse:collapse">' +
-    '<tr><td colspan="3" style="padding:26px 24px 22px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
-    '<div style="font-size:22px;font-weight:800;line-height:1.2;margin-bottom:10px">You\'re in, ' + esc(first) + '! Get ready for a night to remember. &#129417;</div>' +
-    'This is your official entrance ticket for ' + esc(ev) + (cfg['Event dates'] ? ' (' + esc(cfg['Event dates']) + ')' : '') + '. Please have it ready upon arrival and follow the guidelines below to ensure a smooth entry.' +
-    '</td></tr>' +
     '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail2-top.jpg', 600, 170, 'Lymm') + '</td></tr>' +
     // Every cell in this row is exactly 280px tall with no padding, so the three pieces line up in Gmail too.
     '<tr>' +
@@ -312,13 +314,13 @@ function sendTicketEmail_(cfg, r, to) {
     '</td>' +
     '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail2-right.jpg', 200, 280) + '</td>' +
     '</tr>' +
-    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail2-bottom.jpg', 600, 300, RULES.join(' ')) + '</td></tr>' +
-    '<tr><td colspan="3" style="padding:22px 24px 30px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
-    'Respect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!<br><br>See you on the dance floor!<br><br>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail3-text.jpg', 600, 394, [INTRO, LEAD].concat(RULES, OUTRO).join(' ')) + '</td></tr>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail3-bottom.jpg', 600, 300) + '</td></tr>' +
+    '<tr><td colspan="3" style="padding:16px 24px 24px;' + F + 'color:#a89d88;font-size:13px;line-height:1.5;text-align:center">' +
     '<b style="color:#d8c870">Screenshot this email.</b> There may be no signal at the entrance.' +
-    (link ? '<br><br><a href="' + link + '" style="color:#dccfb4">Open your ticket in the browser</a>' : '') +
+    (link ? '<br><a href="' + link + '" style="color:#a89d88">Open your ticket in the browser</a>' : '') +
     '</td></tr></table></div>';
-  var plain = 'You\'re in, ' + first + '! Get ready for a night to remember.\n\nThis is your official entrance ticket for ' + ev + '. Please have it ready upon arrival and follow the guidelines below to ensure a smooth entry.\n\nYour entry code: ' + code + '\n' + (link ? 'Your ticket: ' + link + '\n' : '') + '\n' + RULES.map(function (t) { return '- ' + t; }).join('\n') + '\n\nRespect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!\nSee you on the dance floor!';
+  var plain = INTRO + '\n\n' + LEAD + '\n\n' + RULES.join('\n') + '\n\n' + OUTRO.join('\n\n') + '\n\nYour entry code: ' + code + '\n' + (link ? 'Your ticket: ' + link + '\n' : '');
   var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
   if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];
   var from = String(cfg['Send from address'] || '').trim().toLowerCase();
