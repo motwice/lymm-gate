@@ -322,7 +322,7 @@ function sendTicketEmail_(cfg, r, to) {
   var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
   if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];
   var from = String(cfg['Send from address'] || '').trim().toLowerCase();
-  if (from) {
+  if (from && from !== ownAddress_()) {
     var problem = checkSender_(cfg); if (problem) throw new Error(problem);
     opts.from = from;
     GmailApp.sendEmail(to, fill(cfg['Email subject'] || 'Your ticket for {event}'), plain, opts);
@@ -334,10 +334,12 @@ function sendTicketEmail_(cfg, r, to) {
 // Returns why tickets can't be sent from the "Send from address", or '' when it's fine (or empty).
 function checkSender_(cfg) {
   var from = String(cfg['Send from address'] || '').trim().toLowerCase();
-  if (!from) return '';
+  if (!from || from === ownAddress_()) return ''; // the account running the script needs no alias
   var aliases = GmailApp.getAliases().map(function (a) { return a.toLowerCase(); });
   return aliases.indexOf(from) >= 0 ? '' : '"' + from + '" is not set up in this Gmail under Settings > Accounts > Send mail as. Set it up, or empty "Send from address" in Settings.';
 }
+
+function ownAddress_() { try { return String(Session.getEffectiveUser().getEmail() || '').toLowerCase(); } catch (e) { return ''; } }
 
 /* ---------------- Automatic updates ---------------- */
 // Three triggers: an edit in Lymm's sheet (e.g. Paid ticked) pulls the list and emails the ticket at once;
