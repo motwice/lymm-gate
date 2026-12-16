@@ -1,4 +1,5 @@
 # Draws the fixed lettering of the ticket email in Lymm's font (DynaPuff SemiBold):
+#   brand/mail4-top.jpg      the top of the poster with "SCREENSHOT THIS IMAGE, ..." above the QR
 #   brand/mail4-onetime.png  "ONE TIME USE BARCODE" under the guest's name (transparent)
 #   brand/mail4-bottom-*.jpg  the bottom of the poster with the Location link drawn in, cut so the link is its own image
 # Run: python3 tools/make-email-art.py OUT_DIR PAGE3_PNG FONT_WOFF2
@@ -22,6 +23,15 @@ im = Image.new('RGBA', (w * S, h * S), (0, 0, 0, 0))
 ImageDraw.Draw(im).text((0, 0), text, font=f, fill=C + (255,))
 im.save(out + '/mail4-onetime.png', optimize=True)
 print('onetime', w, h, 'font', size)
+
+# 1b. Top of the poster with the screenshot reminder above the QR, centred, in capitals.
+top = pg.crop((0, 0, 1200, 340))
+dt = ImageDraw.Draw(top)
+ft = ImageFont.truetype(FONT, 30)
+for i, t in enumerate(['SCREENSHOT THIS IMAGE,', 'THERE MAY BE NO SIGNAL AT THE ENTRANCE']):
+    dt.text((600 - ft.getlength(t) / 2, 248 + i * 42), t, font=ft, fill=(231, 215, 179))
+top.save(out + '/mail4-top.jpg', **q)
+top.resize((600, 170)).save(out + '/preview-top.png')
 
 # 2. Bottom of the poster (page rows 900-1500 at 2x = 600x300 in the email) with the Location link, bottom left.
 bot = pg.crop((0, 900, 1200, 1500))

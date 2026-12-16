@@ -338,7 +338,7 @@ function sendTicketEmail_(cfg, r, to) {
     '<div style="margin-bottom:12px">' + RULES.map(esc).join('<br>') + '</div>' +
     OUTRO.map(function (t, i) { return '<div' + (i < OUTRO.length - 1 ? ' style="margin-bottom:12px"' : '') + '>' + esc(t) + '</div>'; }).join('') +
     '</td></tr>' +
-    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail2-top.jpg', 600, 170, 'Lymm') + '</td></tr>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail4-top.jpg', 600, 170, 'Lymm. SCREENSHOT THIS IMAGE, THERE MAY BE NO SIGNAL AT THE ENTRANCE') + '</td></tr>' +
     // Every cell in this row is exactly 280px tall with no padding, so the three pieces line up in Gmail too.
     '<tr>' +
     '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail2-left.jpg', 200, 280) + '</td>' +
@@ -358,8 +358,7 @@ function sendTicketEmail_(cfg, r, to) {
     '</tr></table></td></tr>' +
     '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail4-bottom-end.jpg', 600, 160) + '</td></tr>' +
     '<tr><td colspan="3" style="padding:16px 24px 24px;' + F + 'color:#a89d88;font-size:13px;line-height:1.5;text-align:center">' +
-    '<b style="color:#d8c870">Screenshot this email.</b> There may be no signal at the entrance.' +
-    (link ? '<br><a href="' + link + '" style="color:#a89d88">Open your ticket in the browser</a>' : '') +
+    (link ? '<a href="' + link + '" style="color:#a89d88">Open your ticket in the browser</a>' : '') +
     '</td></tr></table></div>';
   var plain = INTRO + '\n\n' + LEAD + '\n\n' + RULES.join('\n') + '\n\n' + OUTRO.join('\n\n') + '\n\nYour entry code: ' + code + ' (one-time use)\n' + (link ? 'Your ticket: ' + link + '\n' : '') + 'Location: ' + LOCATION + '\n';
   var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
