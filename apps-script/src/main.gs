@@ -38,8 +38,12 @@ var SETTINGS = [
   ['Email sender name', 'Lymm', 'Name guests see as the sender'],
   ['Send from address', '', 'Optional. Lymm\'s address (e.g. info@lymm.co), only once it is set up and verified in this Gmail under Settings > Accounts > Send mail as. Empty = sends from this Google account. If it is filled in but not set up, no ticket is sent until it is fixed'],
   ['Reply-to address', '', 'Where guest replies go, e.g. Lymm\'s email'],
-  ['Email subject', 'You\'re in! Your ticket for {event}', 'Subject line. {first}, {name}, {event} are filled in']
+  ['Email subject', 'You\'re in! Your ticket for {event}', 'Subject line. {first}, {name}, {event} are filled in'],
+  ['PDF attachment', '', 'Optional. Link to a PDF in the Google Drive of the account that runs this sheet (in Drive: Share > Copy link). It is attached to every ticket email. Empty = no attachment. If it can\'t be read, tickets still go out without it and a note appears on this cell']
 ];
+// When this run started. Apps Script stops a run after 6 minutes, so a long send stops early and the next run continues.
+var START_ = Date.now();
+var SEND_BUDGET_MS = 4.5 * 60 * 1000;
 
 /* ---------------- Menu ---------------- */
 function onOpen() {
@@ -243,7 +247,8 @@ function sendSelectedNow() {
     s.getRange(first + k, G['Ticket emailed'] + 1).setValue(fmt_(Date.now()));
     sent.push(r[G['Name']]);
   });
-  ui.alert((sent.length ? 'Sent to: ' + sent.join(', ') : 'Nothing sent.') + (skipped.length ? '\nSkipped: ' + skipped.join(', ') : ''));
+  ui.alert((sent.length ? 'Sent to: ' + sent.join(', ') : 'Nothing sent.') + (skipped.length ? '\nSkipped: ' + skipped.join(', ') : '')
+    + (sent.length && pdf_(cfg).warn ? '\n\n' + pdf_(cfg).warn : ''));
 }
 
 // Emails every Ready guest who has an email address and hasn't been emailed yet. Each guest is emailed once.
@@ -257,12 +262,13 @@ function sendTickets_(cfg, force) {
     var n = gs.getLastRow() - 1; if (n < 1) return 'No guests yet.';
     var aliasProblem = checkSender_(cfg); if (aliasProblem) return 'No ticket emails sent: ' + aliasProblem;
     var data = gs.getRange(2, 1, n, GUEST_HEADERS.length).getValues();
-    var sent = 0, failed = 0, waiting = 0, quota = MailApp.getRemainingDailyQuota();
+    var sent = 0, failed = 0, waiting = 0, later = 0, quota = MailApp.getRemainingDailyQuota();
     var lock = LockService.getScriptLock();
     for (var i = 0; i < data.length; i++) {
       var r = data[i];
       if (status_(r) !== 'ok' || r[G['Ticket emailed']] || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(r[G['Email']]))) continue;
       if (sent >= quota) { waiting++; continue; }
+      if (Date.now() - START_ > SEND_BUDGET_MS) { later++; continue; }
       var cell, note = null;
       try { sendTicketEmail_(cfg, r, String(r[G['Email']])); cell = fmt_(Date.now()); sent++; }
       catch (e) { cell = ''; note = 'Email failed: ' + e.message; failed++; }
@@ -275,7 +281,9 @@ function sendTickets_(cfg, force) {
     }
   } finally { mutex.releaseLock(); }
   return sent + ' ticket emails sent' + (failed ? ', ' + failed + ' failed (see Notes)' : '')
-    + (waiting ? ', ' + waiting + ' waiting for tomorrow (Google\'s daily email limit reached)' : '') + '.';
+    + (later ? ', ' + later + ' more go out in the next run (within 5 minutes)' : '')
+    + (waiting ? ', ' + waiting + ' waiting for tomorrow (Google\'s daily email limit reached)' : '') + '.'
+    + (sent && pdf_(cfg).warn ? ' ' + pdf_(cfg).warn : '');
 }
 
 function sendTestEmail() {
@@ -287,7 +295,9 @@ function sendTestEmail() {
   row[G['Approved']] = 'Yes'; row[G['Paid']] = 'Yes';
   fillLinks_(row, cfg);
   sendTicketEmail_(cfg, row, r.getResponseText().trim());
-  toast_('Test email sent. This test code will not open the gate.');
+  var pdf = pdf_(cfg);
+  if (pdf.warn) ui.alert('Test email sent, but without the PDF.\n\n' + pdf.warn);
+  else toast_('Test email sent' + (pdf.blob ? ' with ' + pdf.blob.getName() : '') + '. This test code will not open the gate.');
 }
 
 function sendTicketEmail_(cfg, r, to) {
@@ -298,19 +308,23 @@ function sendTicketEmail_(cfg, r, to) {
   var gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(6, 0).split(',')[1]), 'image/gif', 'ticket-qr.gif');
   var site = String(cfg['Site link'] || ''); if (site && site.slice(-1) !== '/') site += '/';
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  // Lymm's poster (brand/mail5-*.jpg and mail2-*.jpg, from their PDF), cut into slices so it holds together in every
-  // email app. The middle slice is a background behind the guest's own QR and name. The poster is the ticket guests
-  // screenshot, so it shows only the QR and the name; the message and the location are in the email body.
-  // Older emails use brand/mail4-*: keep those files so emails already sent still show.
+  // The NYE Marathon poster (the browser ticket's, brand/poster.jpg), cut into slices by tools/make-email-poster.py
+  // (brand/mail8-*.jpg) so it holds together in every email app. The middle slice of the QR row is a background behind
+  // the guest's own QR and name, on the left as on the browser ticket. The poster is the ticket guests screenshot, so it
+  // shows only the QR and the name; the message and the location are in the email body above it.
+  // Older emails use brand/mail2-*, mail4-* and mail5-*: keep those files so emails already sent still show.
   var B = site + 'brand/';
   // Lymm's message, shown as text above the poster.
+  // Lymm's message, word for word as momo gave it (31 Dec), shown as text above the ticket.
   var INTRO = 'You\'re in! Get ready for a night to remember.';
-  var LEAD = ['This is your official entrance ticket. Please have it screenshotted and ready upon arrival.',
-    'We ask you to please follow the guidelines below to ensure a smooth entry:'];
-  var RULES = ['Your barcode is unique and valid for one-time use only.', 'Present your barcode at the entrance gate.',
-    'A valid ID is required for entry.', 'Your ticket is personal and non-transferable.',
-    'Sharing the event location or your barcode with anyone else will result in automatic blacklisting.'];
-  var OUTRO = ['Respect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!', 'See you on the dance floor!'];
+  var LINES = ['This is your official entrance ticket. Please have it ready upon arrival and follow the guidelines below to ensure a smooth entry:',
+    'Your barcode is unique and valid for one-time use only. No barcode, no entrance',
+    'Present your barcode at the entrance gate.',
+    'A valid ID is required for entry.',
+    'Your ticket is personal and non-transferable.',
+    'Sharing the event location or your barcode with anyone else will result in automatic blacklisting.',
+    'Respect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!',
+    'See you on the dance floor!'];
   var LOCATION = 'https://maps.app.goo.gl/SXgK2C3LaxhaaQ9t5?g_st=ipc';
   var F = 'font-family:Helvetica,Arial,sans-serif;';
   var R = 'font-family:\'Arial Rounded MT Bold\',\'Trebuchet MS\',Helvetica,Arial,sans-serif;font-weight:bold;color:#c9af97;';
@@ -331,37 +345,37 @@ function sendTicketEmail_(cfg, r, to) {
     return '<div style="font-size:0;line-height:0;margin-top:' + gap + 'px">' +
       t.split(' ').map(function (w) { return '<span style="white-space:nowrap">' + w.split('').map(g).join('') + '</span>'; }).join(g(' ')) + '</div>';
   };
+  // The QR row: widths of its three cells and their images (tools/make-email-poster.py).
+  var COLS = [60, 200, 340], ROWIMG = 'mail8';
   var img = function (f, w, h, alt) { return '<img src="' + B + f + '" width="' + w + '" height="' + h + '" alt="' + esc(alt || '') + '" style="display:block;width:' + w + 'px;height:' + h + 'px;border:0">'; };
   var html =
     '<div style="background:#0d0d0d;padding:0;margin:0">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:600px;background:#0d0d0d;border-collapse:collapse">' +
     '<tr><td colspan="3" style="padding:26px 24px 24px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
     '<div style="font-size:22px;font-weight:800;line-height:1.25;margin-bottom:12px">' + esc(INTRO) + ' &#129417;</div>' +
-    LEAD.map(function (t) { return '<div style="margin-bottom:12px">' + esc(t) + '</div>'; }).join('') +
-    '<ul style="margin:0 0 12px;padding:0 0 0 22px">' + RULES.map(function (t) { return '<li style="margin:0 0 6px">' + esc(t) + '</li>'; }).join('') + '</ul>' +
-    OUTRO.map(function (t) { return '<div style="margin-bottom:12px">' + esc(t) + '</div>'; }).join('') +
+    LINES.map(function (t) { return '<div style="margin-bottom:12px">' + esc(t) + '</div>'; }).join('') +
     '<div style="margin-top:18px"><b>Location:</b> <a href="' + LOCATION + '" style="color:#e7d7b3;word-break:break-all">' + esc(LOCATION) + '</a></div>' +
     '</td></tr>' +
     // The screenshot reminder in Lymm's font (an image, because email apps can't load fonts), just above the ticket.
     '<tr><td colspan="3" align="center" style="padding:6px 0 18px;line-height:0;text-align:center"><img src="' + B + 'mail5-screenshot.png" width="312" height="42" alt="SCREENSHOT THIS IMAGE, THERE MAY BE NO SIGNAL AT THE ENTRANCE" style="display:inline-block;width:312px;height:42px;border:0"></td></tr>' +
-    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail5-top.jpg', 600, 170, 'Lymm') + '</td></tr>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail8-top.jpg', 600, 370, 'Lymm NYE Marathon') + '</td></tr>' +
     // Every cell in this row is exactly 280px tall with no padding, so the three pieces line up in Gmail too.
     '<tr>' +
-    '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail2-left.jpg', 200, 280) + '</td>' +
-    '<td width="200" height="280" valign="top" align="center" bgcolor="#151515" background="' + B + 'mail2-mid.jpg" style="width:200px;height:280px;padding:0;text-align:center;background:#151515 url(' + B + 'mail2-mid.jpg) top left / 200px 280px no-repeat">' +
-      '<div style="height:36px;line-height:36px;font-size:1px">&nbsp;</div>' +
+    '<td width="' + COLS[0] + '" height="280" valign="top" bgcolor="#151515" style="width:' + COLS[0] + 'px;height:280px;padding:0;line-height:0;font-size:0">' + img(ROWIMG + '-left.jpg', COLS[0], 280) + '</td>' +
+    '<td width="200" height="280" valign="top" align="center" bgcolor="#151515" background="' + B + ROWIMG + '-mid.jpg" style="width:200px;height:280px;padding:0;text-align:center;background:#151515 url(' + B + ROWIMG + '-mid.jpg) top left / 200px 280px no-repeat">' +
+      '<div style="height:14px;line-height:14px;font-size:1px">&nbsp;</div>' +
       '<div style="background:#e7d7b3;padding:8px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="135" height="135" style="display:block;width:135px;height:135px;border:0"></div>' +
       line(name, 12) +
     '</td>' +
-    '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail2-right.jpg', 200, 280) + '</td>' +
+    '<td width="' + COLS[2] + '" height="280" valign="top" bgcolor="#151515" style="width:' + COLS[2] + 'px;height:280px;padding:0;line-height:0;font-size:0">' + img(ROWIMG + '-right.jpg', COLS[2], 280) + '</td>' +
     '</tr>' +
-    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail5-bottom.jpg', 600, 300) + '</td></tr>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail8-bottom.jpg', 600, 150) + '</td></tr>' +
     '<tr><td colspan="3" align="center" style="padding:16px 24px 24px;' + F + 'color:#a89d88;font-size:13px;line-height:1.5;text-align:center">' +
-    '<div style="line-height:0;margin-bottom:14px"><img src="' + B + 'mail4-onetime.png" width="169" height="18" alt="ONE TIME USE BARCODE" style="display:inline-block;width:169px;height:18px;border:0"></div>' +
     (link ? '<a href="' + link + '" style="color:#a89d88">Open your ticket in the browser</a>' : '') +
     '</td></tr></table></div>';
-  var plain = INTRO + '\n\n' + LEAD.join('\n\n') + '\n\n' + RULES.map(function (t) { return '* ' + t; }).join('\n') + '\n\n' + OUTRO.join('\n\n') + '\n\nLocation: ' + LOCATION + '\n\nScreenshot your ticket, there may be no signal at the entrance.\nYour entry code: ' + code + ' (one-time use)\n' + (link ? 'Your ticket: ' + link + '\n' : '');
+  var plain = INTRO + ' \uD83E\uDD89\n\n' + LINES.join('\n\n') + '\n\nLocation: ' + LOCATION + '\n\nScreenshot your ticket, there may be no signal at the entrance.\nYour entry code: ' + code + ' (one-time use)\n' + (link ? 'Your ticket: ' + link + '\n' : '');
   var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
+  var pdf = pdf_(cfg); if (pdf.blob) opts.attachments = [pdf.blob];
   if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];
   var from = String(cfg['Send from address'] || '').trim().toLowerCase();
   if (from && from !== ownAddress_()) {
@@ -382,6 +396,41 @@ function checkSender_(cfg) {
 }
 
 function ownAddress_() { try { return String(Session.getEffectiveUser().getEmail() || '').toLowerCase(); } catch (e) { return ''; } }
+
+// The PDF from "PDF attachment" in Settings, read from Drive once per run. Returns { blob, warn }: blob is null when
+// there is no PDF; warn says why a PDF that was set could not be attached (tickets then go out without it).
+var PDF_;
+function pdf_(cfg) {
+  if (PDF_) return PDF_;
+  var link = String(cfg['PDF attachment'] || '').trim();
+  if (!link) { settingNote_('PDF attachment', ''); return (PDF_ = { blob: null, warn: '' }); }
+  var m = link.match(/\/d\/([-\w]{20,})/) || link.match(/[?&]id=([-\w]{20,})/) || link.match(/^([-\w]{20,})$/);
+  var warn = '';
+  try {
+    if (!m) throw new Error('that is not a Google Drive link');
+    var f = DriveApp.getFileById(m[1]);
+    if (f.getSize() > 20 * 1024 * 1024) throw new Error('the file is over 20 MB, too big to email');
+    var blob = f.getMimeType() === MimeType.PDF ? f.getBlob() : f.getAs(MimeType.PDF);
+    blob.setName(String(f.getName()).replace(/\.pdf$/i, '') + '.pdf');
+    PDF_ = { blob: blob, warn: '' };
+  } catch (e) {
+    warn = 'The PDF in Settings ("PDF attachment") could not be attached: ' + e.message + '. Check the link, and that the file is in this account\'s Drive.';
+    PDF_ = { blob: null, warn: warn };
+  }
+  settingNote_('PDF attachment', warn ? fmt_(Date.now()) + ': ' + warn : '');
+  return PDF_;
+}
+// Puts a note on a Settings value cell (or clears it), so a problem in an automatic run is visible in the sheet.
+function settingNote_(name, note) {
+  try {
+    var s = gate_().getSheetByName('Settings'), names = s.getRange(1, 1, s.getLastRow(), 1).getValues();
+    for (var i = 0; i < names.length; i++) if (names[i][0] === name) {
+      var c = s.getRange(i + 1, 2);
+      if (note || c.getNote()) c.setNote(note);
+      return;
+    }
+  } catch (e) { Logger.log('settingNote_: ' + e.message); }
+}
 
 /* ---------------- Automatic updates ---------------- */
 // Three triggers: an edit in Lymm's sheet (e.g. Paid ticked) pulls the list and emails the ticket at once;
