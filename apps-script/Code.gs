@@ -308,11 +308,10 @@ function sendTicketEmail_(cfg, r, to) {
   var gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(6, 0).split(',')[1]), 'image/gif', 'ticket-qr.gif');
   var site = String(cfg['Site link'] || ''); if (site && site.slice(-1) !== '/') site += '/';
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  // Lymm's tall poster (brand/mail6-*.jpg, made by tools/make-email-poster.py from their PDF), cut into slices so it
-  // holds together in every email app. The QR row sits in the vertical middle; its middle slice is a background behind
-  // the guest's own QR and name. The poster is the ticket guests screenshot, so it shows only the QR and the name; the
-  // message and the location are in the email body.
-  // Older emails use brand/mail2-*, mail3-*, mail4-* and mail5-*: keep those files so emails already sent still show.
+  // Lymm's poster (brand/mail5-*.jpg and mail2-*.jpg, from their PDF), cut into slices so it holds together in every
+  // email app. The middle slice is a background behind the guest's own QR and name. The poster is the ticket guests
+  // screenshot, so it shows only the QR and the name; the message and the location are in the email body.
+  // Older emails use brand/mail4-*: keep those files so emails already sent still show.
   var B = site + 'brand/';
   // Lymm's message, shown as text above the poster.
   var INTRO = 'You\'re in! Get ready for a night to remember.';
@@ -355,18 +354,18 @@ function sendTicketEmail_(cfg, r, to) {
     '</td></tr>' +
     // The screenshot reminder in Lymm's font (an image, because email apps can't load fonts), just above the ticket.
     '<tr><td colspan="3" align="center" style="padding:6px 0 18px;line-height:0;text-align:center"><img src="' + B + 'mail5-screenshot.png" width="312" height="42" alt="SCREENSHOT THIS IMAGE, THERE MAY BE NO SIGNAL AT THE ENTRANCE" style="display:inline-block;width:312px;height:42px;border:0"></td></tr>' +
-    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail6-top.jpg', 600, 432, 'Lymm') + '</td></tr>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail5-top.jpg', 600, 170, 'Lymm') + '</td></tr>' +
     // Every cell in this row is exactly 280px tall with no padding, so the three pieces line up in Gmail too.
     '<tr>' +
-    '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail6-left.jpg', 200, 280) + '</td>' +
-    '<td width="200" height="280" valign="top" align="center" bgcolor="#151515" background="' + B + 'mail6-mid.jpg" style="width:200px;height:280px;padding:0;text-align:center;background:#151515 url(' + B + 'mail6-mid.jpg) top left / 200px 280px no-repeat">' +
-      '<div style="height:47px;line-height:47px;font-size:1px">&nbsp;</div>' +
+    '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail2-left.jpg', 200, 280) + '</td>' +
+    '<td width="200" height="280" valign="top" align="center" bgcolor="#151515" background="' + B + 'mail2-mid.jpg" style="width:200px;height:280px;padding:0;text-align:center;background:#151515 url(' + B + 'mail2-mid.jpg) top left / 200px 280px no-repeat">' +
+      '<div style="height:36px;line-height:36px;font-size:1px">&nbsp;</div>' +
       '<div style="background:#e7d7b3;padding:8px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="135" height="135" style="display:block;width:135px;height:135px;border:0"></div>' +
       line(name, 12) +
     '</td>' +
-    '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail6-right.jpg', 200, 280) + '</td>' +
+    '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail2-right.jpg', 200, 280) + '</td>' +
     '</tr>' +
-    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail6-bottom.jpg', 600, 432) + '</td></tr>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail5-bottom.jpg', 600, 300) + '</td></tr>' +
     '<tr><td colspan="3" align="center" style="padding:16px 24px 24px;' + F + 'color:#a89d88;font-size:13px;line-height:1.5;text-align:center">' +
     '<div style="line-height:0;margin-bottom:14px"><img src="' + B + 'mail4-onetime.png" width="169" height="18" alt="ONE TIME USE BARCODE" style="display:inline-block;width:169px;height:18px;border:0"></div>' +
     (link ? '<a href="' + link + '" style="color:#a89d88">Open your ticket in the browser</a>' : '') +
