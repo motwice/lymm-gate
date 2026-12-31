@@ -38,8 +38,12 @@ var SETTINGS = [
   ['Email sender name', 'Lymm', 'Name guests see as the sender'],
   ['Send from address', '', 'Optional. Lymm\'s address (e.g. info@lymm.co), only once it is set up and verified in this Gmail under Settings > Accounts > Send mail as. Empty = sends from this Google account. If it is filled in but not set up, no ticket is sent until it is fixed'],
   ['Reply-to address', '', 'Where guest replies go, e.g. Lymm\'s email'],
-  ['Email subject', 'You\'re in! Your ticket for {event}', 'Subject line. {first}, {name}, {event} are filled in']
+  ['Email subject', 'You\'re in! Your ticket for {event}', 'Subject line. {first}, {name}, {event} are filled in'],
+  ['PDF attachment', '', 'Optional. Link to a PDF in the Google Drive of the account that runs this sheet (in Drive: Share > Copy link). It is attached to every ticket email. Empty = no attachment. If it can\'t be read, tickets still go out without it and a note appears on this cell']
 ];
+// When this run started. Apps Script stops a run after 6 minutes, so a long send stops early and the next run continues.
+var START_ = Date.now();
+var SEND_BUDGET_MS = 4.5 * 60 * 1000;
 
 /* ---------------- Menu ---------------- */
 function onOpen() {
@@ -243,7 +247,8 @@ function sendSelectedNow() {
     s.getRange(first + k, G['Ticket emailed'] + 1).setValue(fmt_(Date.now()));
     sent.push(r[G['Name']]);
   });
-  ui.alert((sent.length ? 'Sent to: ' + sent.join(', ') : 'Nothing sent.') + (skipped.length ? '\nSkipped: ' + skipped.join(', ') : ''));
+  ui.alert((sent.length ? 'Sent to: ' + sent.join(', ') : 'Nothing sent.') + (skipped.length ? '\nSkipped: ' + skipped.join(', ') : '')
+    + (sent.length && pdf_(cfg).warn ? '\n\n' + pdf_(cfg).warn : ''));
 }
 
 // Emails every Ready guest who has an email address and hasn't been emailed yet. Each guest is emailed once.
@@ -257,12 +262,13 @@ function sendTickets_(cfg, force) {
     var n = gs.getLastRow() - 1; if (n < 1) return 'No guests yet.';
     var aliasProblem = checkSender_(cfg); if (aliasProblem) return 'No ticket emails sent: ' + aliasProblem;
     var data = gs.getRange(2, 1, n, GUEST_HEADERS.length).getValues();
-    var sent = 0, failed = 0, waiting = 0, quota = MailApp.getRemainingDailyQuota();
+    var sent = 0, failed = 0, waiting = 0, later = 0, quota = MailApp.getRemainingDailyQuota();
     var lock = LockService.getScriptLock();
     for (var i = 0; i < data.length; i++) {
       var r = data[i];
       if (status_(r) !== 'ok' || r[G['Ticket emailed']] || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(String(r[G['Email']]))) continue;
       if (sent >= quota) { waiting++; continue; }
+      if (Date.now() - START_ > SEND_BUDGET_MS) { later++; continue; }
       var cell, note = null;
       try { sendTicketEmail_(cfg, r, String(r[G['Email']])); cell = fmt_(Date.now()); sent++; }
       catch (e) { cell = ''; note = 'Email failed: ' + e.message; failed++; }
@@ -275,7 +281,9 @@ function sendTickets_(cfg, force) {
     }
   } finally { mutex.releaseLock(); }
   return sent + ' ticket emails sent' + (failed ? ', ' + failed + ' failed (see Notes)' : '')
-    + (waiting ? ', ' + waiting + ' waiting for tomorrow (Google\'s daily email limit reached)' : '') + '.';
+    + (later ? ', ' + later + ' more go out in the next run (within 5 minutes)' : '')
+    + (waiting ? ', ' + waiting + ' waiting for tomorrow (Google\'s daily email limit reached)' : '') + '.'
+    + (sent && pdf_(cfg).warn ? ' ' + pdf_(cfg).warn : '');
 }
 
 function sendTestEmail() {
@@ -287,7 +295,9 @@ function sendTestEmail() {
   row[G['Approved']] = 'Yes'; row[G['Paid']] = 'Yes';
   fillLinks_(row, cfg);
   sendTicketEmail_(cfg, row, r.getResponseText().trim());
-  toast_('Test email sent. This test code will not open the gate.');
+  var pdf = pdf_(cfg);
+  if (pdf.warn) ui.alert('Test email sent, but without the PDF.\n\n' + pdf.warn);
+  else toast_('Test email sent' + (pdf.blob ? ' with ' + pdf.blob.getName() : '') + '. This test code will not open the gate.');
 }
 
 function sendTicketEmail_(cfg, r, to) {
@@ -362,6 +372,7 @@ function sendTicketEmail_(cfg, r, to) {
     '</td></tr></table></div>';
   var plain = INTRO + '\n\n' + LEAD.join('\n\n') + '\n\n' + RULES.map(function (t) { return '* ' + t; }).join('\n') + '\n\n' + OUTRO.join('\n\n') + '\n\nLocation: ' + LOCATION + '\n\nScreenshot your ticket, there may be no signal at the entrance.\nYour entry code: ' + code + ' (one-time use)\n' + (link ? 'Your ticket: ' + link + '\n' : '');
   var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
+  var pdf = pdf_(cfg); if (pdf.blob) opts.attachments = [pdf.blob];
   if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];
   var from = String(cfg['Send from address'] || '').trim().toLowerCase();
   if (from && from !== ownAddress_()) {
@@ -382,6 +393,41 @@ function checkSender_(cfg) {
 }
 
 function ownAddress_() { try { return String(Session.getEffectiveUser().getEmail() || '').toLowerCase(); } catch (e) { return ''; } }
+
+// The PDF from "PDF attachment" in Settings, read from Drive once per run. Returns { blob, warn }: blob is null when
+// there is no PDF; warn says why a PDF that was set could not be attached (tickets then go out without it).
+var PDF_;
+function pdf_(cfg) {
+  if (PDF_) return PDF_;
+  var link = String(cfg['PDF attachment'] || '').trim();
+  if (!link) return (PDF_ = { blob: null, warn: '' });
+  var m = link.match(/\/d\/([-\w]{20,})/) || link.match(/[?&]id=([-\w]{20,})/) || link.match(/^([-\w]{20,})$/);
+  var warn = '';
+  try {
+    if (!m) throw new Error('that is not a Google Drive link');
+    var f = DriveApp.getFileById(m[1]);
+    if (f.getSize() > 20 * 1024 * 1024) throw new Error('the file is over 20 MB, too big to email');
+    var blob = f.getMimeType() === MimeType.PDF ? f.getBlob() : f.getAs(MimeType.PDF);
+    blob.setName(String(f.getName()).replace(/\.pdf$/i, '') + '.pdf');
+    PDF_ = { blob: blob, warn: '' };
+  } catch (e) {
+    warn = 'The PDF in Settings ("PDF attachment") could not be attached: ' + e.message + '. Check the link, and that the file is in this account\'s Drive.';
+    PDF_ = { blob: null, warn: warn };
+  }
+  settingNote_('PDF attachment', warn ? fmt_(Date.now()) + ': ' + warn : '');
+  return PDF_;
+}
+// Puts a note on a Settings value cell (or clears it), so a problem in an automatic run is visible in the sheet.
+function settingNote_(name, note) {
+  try {
+    var s = gate_().getSheetByName('Settings'), names = s.getRange(1, 1, s.getLastRow(), 1).getValues();
+    for (var i = 0; i < names.length; i++) if (names[i][0] === name) {
+      var c = s.getRange(i + 1, 2);
+      if (note || c.getNote()) c.setNote(note);
+      return;
+    }
+  } catch (e) { Logger.log('settingNote_: ' + e.message); }
+}
 
 /* ---------------- Automatic updates ---------------- */
 // Three triggers: an edit in Lymm's sheet (e.g. Paid ticked) pulls the list and emails the ticket at once;
