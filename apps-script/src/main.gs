@@ -297,8 +297,10 @@ function sendTicketEmail_(cfg, r, to) {
   var gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(6, 0).split(',')[1]), 'image/gif', 'ticket-qr.gif');
   var site = String(cfg['Site link'] || ''); if (site && site.slice(-1) !== '/') site += '/';
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  // Lymm's poster (brand/mail2-*.jpg and mail4-*.jpg, from their PDF), cut into slices so it holds together in every
-  // email app. The middle slice is a background behind the guest's own QR and name.
+  // Lymm's poster (brand/mail5-*.jpg and mail2-*.jpg, from their PDF), cut into slices so it holds together in every
+  // email app. The middle slice is a background behind the guest's own QR and name. The poster is the ticket guests
+  // screenshot, so it shows only the QR and the name; the message and the location are in the email body.
+  // Older emails use brand/mail4-*: keep those files so emails already sent still show.
   var B = site + 'brand/';
   // Lymm's message, shown as text above the poster.
   var INTRO = 'You\'re in! Get ready for a night to remember.';
@@ -308,7 +310,6 @@ function sendTicketEmail_(cfg, r, to) {
     'A valid ID is required for entry.', 'Your ticket is personal and non-transferable.',
     'Sharing the event location or your barcode with anyone else will result in automatic blacklisting.'];
   var OUTRO = ['Respect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!', 'See you on the dance floor!'];
-  // The location is drawn into the poster (tools/make-email-art.py); this is where tapping it goes.
   var LOCATION = 'https://maps.app.goo.gl/SXgK2C3LaxhaaQ9t5?g_st=ipc';
   var F = 'font-family:Helvetica,Arial,sans-serif;';
   var R = 'font-family:\'Arial Rounded MT Bold\',\'Trebuchet MS\',Helvetica,Arial,sans-serif;font-weight:bold;color:#c9af97;';
@@ -337,31 +338,28 @@ function sendTicketEmail_(cfg, r, to) {
     '<div style="font-size:22px;font-weight:800;line-height:1.25;margin-bottom:12px">' + esc(INTRO) + ' &#129417;</div>' +
     LEAD.map(function (t) { return '<div style="margin-bottom:12px">' + esc(t) + '</div>'; }).join('') +
     '<ul style="margin:0 0 12px;padding:0 0 0 22px">' + RULES.map(function (t) { return '<li style="margin:0 0 6px">' + esc(t) + '</li>'; }).join('') + '</ul>' +
-    OUTRO.map(function (t, i) { return '<div' + (i < OUTRO.length - 1 ? ' style="margin-bottom:12px"' : '') + '>' + esc(t) + '</div>'; }).join('') +
+    OUTRO.map(function (t) { return '<div style="margin-bottom:12px">' + esc(t) + '</div>'; }).join('') +
+    '<div style="margin-top:18px"><b>Location:</b> <a href="' + LOCATION + '" style="color:#e7d7b3;word-break:break-all">' + esc(LOCATION) + '</a></div>' +
     '</td></tr>' +
-    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail4-top.jpg', 600, 170, 'Lymm. SCREENSHOT THIS IMAGE, THERE MAY BE NO SIGNAL AT THE ENTRANCE') + '</td></tr>' +
+    // The screenshot reminder in Lymm's font (an image, because email apps can't load fonts), just above the ticket.
+    '<tr><td colspan="3" align="center" style="padding:6px 0 18px;line-height:0;text-align:center"><img src="' + B + 'mail5-screenshot.png" width="312" height="42" alt="SCREENSHOT THIS IMAGE, THERE MAY BE NO SIGNAL AT THE ENTRANCE" style="display:inline-block;width:312px;height:42px;border:0"></td></tr>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail5-top.jpg', 600, 170, 'Lymm') + '</td></tr>' +
     // Every cell in this row is exactly 280px tall with no padding, so the three pieces line up in Gmail too.
     '<tr>' +
     '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail2-left.jpg', 200, 280) + '</td>' +
     '<td width="200" height="280" valign="top" align="center" bgcolor="#151515" background="' + B + 'mail2-mid.jpg" style="width:200px;height:280px;padding:0;text-align:center;background:#151515 url(' + B + 'mail2-mid.jpg) top left / 200px 280px no-repeat">' +
-      '<div style="height:14px;line-height:14px;font-size:1px">&nbsp;</div>' +
+      '<div style="height:36px;line-height:36px;font-size:1px">&nbsp;</div>' +
       '<div style="background:#e7d7b3;padding:8px;display:inline-block;line-height:0"><img src="cid:qr" alt="' + esc(code) + '" width="135" height="135" style="display:block;width:135px;height:135px;border:0"></div>' +
       line(name, 12) +
-      '<div style="line-height:0;margin-top:5px"><img src="' + B + 'mail4-onetime.png" width="169" height="18" alt="ONE TIME USE BARCODE" style="display:inline-block;width:169px;height:18px;border:0"></div>' +
     '</td>' +
     '<td width="200" height="280" valign="top" bgcolor="#151515" style="width:200px;height:280px;padding:0;line-height:0;font-size:0">' + img('mail2-right.jpg', 200, 280) + '</td>' +
     '</tr>' +
-    // Bottom of the poster, cut so the Location lettering (left) is its own image inside a link.
-    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail4-bottom-top.jpg', 600, 64) + '</td></tr>' +
-    '<tr><td colspan="3" style="padding:0;line-height:0;font-size:0"><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:600px;border-collapse:collapse"><tr>' +
-      '<td width="300" height="76" valign="top" bgcolor="#151515" style="width:300px;height:76px;padding:0;line-height:0;font-size:0"><a href="' + LOCATION + '">' + img('mail4-bottom-link.jpg', 300, 76, 'Location: ' + LOCATION) + '</a></td>' +
-      '<td width="300" height="76" valign="top" bgcolor="#151515" style="width:300px;height:76px;padding:0;line-height:0;font-size:0">' + img('mail4-bottom-right.jpg', 300, 76) + '</td>' +
-    '</tr></table></td></tr>' +
-    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail4-bottom-end.jpg', 600, 160) + '</td></tr>' +
-    '<tr><td colspan="3" style="padding:16px 24px 24px;' + F + 'color:#a89d88;font-size:13px;line-height:1.5;text-align:center">' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail5-bottom.jpg', 600, 300) + '</td></tr>' +
+    '<tr><td colspan="3" align="center" style="padding:16px 24px 24px;' + F + 'color:#a89d88;font-size:13px;line-height:1.5;text-align:center">' +
+    '<div style="line-height:0;margin-bottom:14px"><img src="' + B + 'mail4-onetime.png" width="169" height="18" alt="ONE TIME USE BARCODE" style="display:inline-block;width:169px;height:18px;border:0"></div>' +
     (link ? '<a href="' + link + '" style="color:#a89d88">Open your ticket in the browser</a>' : '') +
     '</td></tr></table></div>';
-  var plain = INTRO + '\n\n' + LEAD.join('\n\n') + '\n\n' + RULES.map(function (t) { return '* ' + t; }).join('\n') + '\n\n' + OUTRO.join('\n\n') + '\n\nYour entry code: ' + code + ' (one-time use)\n' + (link ? 'Your ticket: ' + link + '\n' : '') + 'Location: ' + LOCATION + '\n';
+  var plain = INTRO + '\n\n' + LEAD.join('\n\n') + '\n\n' + RULES.map(function (t) { return '* ' + t; }).join('\n') + '\n\n' + OUTRO.join('\n\n') + '\n\nLocation: ' + LOCATION + '\n\nScreenshot your ticket, there may be no signal at the entrance.\nYour entry code: ' + code + ' (one-time use)\n' + (link ? 'Your ticket: ' + link + '\n' : '');
   var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
   if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];
   var from = String(cfg['Send from address'] || '').trim().toLowerCase();

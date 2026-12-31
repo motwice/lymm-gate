@@ -15,11 +15,6 @@
   /* The poster is the ticket. Positions are % of the artwork (1086 x 1448). */
   .poster { position: relative; width: 100%; aspect-ratio: 1086 / 1448; background: #0d0d0d url("brand/poster.jpg") center / 100% 100% no-repeat; container-type: inline-size; }
   .slot { position: absolute; left: 8.3%; width: 37%; display: flex; flex-direction: column; align-items: center; text-align: center; }
-  .rules { top: 18%; height: 43%; width: 42%; justify-content: center; align-items: flex-start; text-align: left; gap: 1.3cqw; margin: 0; padding: 0; list-style: none; }
-  .rules li { position: relative; padding-left: 2.6cqw; font-family: var(--display); font-size: 3.1cqw; line-height: 1.15; color: #e6dac2; text-shadow: .35cqw .55cqw .7cqw rgba(0,0,0,.95), 0 0 .3cqw rgba(0,0,0,.6); }
-  .rules li::before { content: "•"; position: absolute; left: 0; }
-  .rules li.warn { color: var(--yellow); padding-left: 0; margin-top: 1cqw; }
-  .rules li.warn::before { content: none; }
   .qr { top: 61.6%; width: 27.5%; left: 13%; background: var(--paper); padding: 2.6cqw; box-sizing: border-box; box-shadow: 0 1.5cqw 4cqw rgba(0,0,0,.6); transform: rotate(-1.5deg); }
   .qr svg { width: 100%; height: auto; display: block; }
   .who { top: 83.6%; gap: .8cqw; }
@@ -28,6 +23,8 @@
   .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 2.6cqw; letter-spacing: .5cqw; color: var(--paper-dim); }
   .msg { padding: 20px 20px 0; font-size: 16px; line-height: 1.55; }
   .msg p { margin: 0 0 12px; }
+  .msg ul { margin: 0 0 12px; padding-left: 22px; }
+  .msg li { margin: 0 0 6px; }
   .msg .big { font-family: var(--display); font-size: 24px; line-height: 1.15; }
   .note { margin: 16px; font-size: 15px; line-height: 1.5; background: rgba(93,129,120,.18); border-left: 4px solid var(--teal); padding: 14px 16px; }
   .note b { color: var(--yellow); }
@@ -38,19 +35,20 @@
 <div class="wrap">
   <div id="ticket">
     <div class="poster" role="img" aria-label="Lymm NYE Marathon ticket">
-      <ul class="slot rules">
-        <li>Your barcode is unique and valid for one-time use only.</li>
-        <li>Present your barcode at the entrance gate.</li>
-        <li>A valid ID is required for entry.</li>
-        <li>Your ticket is personal and non-transferable.</li>
-        <li class="warn">Sharing the event location or your barcode with anyone else will result in automatic blacklisting.</li>
-      </ul>
       <div class="slot qr" id="qr"></div>
       <div class="slot who"><div class="name" id="name"></div><div class="code" id="code"></div></div>
     </div>
     <div class="msg">
       <p class="big">You're in! Get ready for a night to remember. 🦉</p>
-      <p>This is your official entrance ticket. Please have it ready upon arrival and follow the guidelines above to ensure a smooth entry.</p>
+      <p>This is your official entrance ticket. Please have it screenshotted and ready upon arrival.</p>
+      <p>We ask you to please follow the guidelines below to ensure a smooth entry:</p>
+      <ul>
+        <li>Your barcode is unique and valid for one-time use only.</li>
+        <li>Present your barcode at the entrance gate.</li>
+        <li>A valid ID is required for entry.</li>
+        <li>Your ticket is personal and non-transferable.</li>
+        <li>Sharing the event location or your barcode with anyone else will result in automatic blacklisting.</li>
+      </ul>
       <p>Respect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!</p>
       <p>See you on the dance floor!</p>
     </div>

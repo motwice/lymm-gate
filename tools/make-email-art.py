@@ -48,3 +48,19 @@ bot.crop((LW * 2, A * 2, 1200, B * 2)).save(out + '/mail4-bottom-right.jpg', **q
 bot.crop((0, B * 2, 1200, 600)).save(out + '/mail4-bottom-end.jpg', **q)
 bot.resize((600, 300)).save(out + '/preview-bottom.png')
 print('bottom cuts: top 600x%d, link %dx%d, right %dx%d, end 600x%d' % (A, LW, B - A, 600 - LW, B - A, 300 - B))
+
+# 3. Clean poster (31 Dec): the ticket shows only the QR and the guest's name, so the top and bottom slices have no
+#    lettering. The screenshot reminder is its own transparent image shown above the poster, in the email body.
+pg.crop((0, 0, 1200, 340)).save(out + '/mail5-top.jpg', **q)
+pg.crop((0, 900, 1200, 1500)).save(out + '/mail5-bottom.jpg', **q)
+S = 2
+fs = ImageFont.truetype(FONT, 15 * S)
+lines = ['SCREENSHOT THIS IMAGE,', 'THERE MAY BE NO SIGNAL AT THE ENTRANCE']
+lh = 21 * S
+w = round(max(fs.getlength(t) for t in lines) / S) + 2
+h = round(lh * len(lines) / S)
+im = Image.new('RGBA', (w * S, h * S), (0, 0, 0, 0))
+d = ImageDraw.Draw(im)
+for i, t in enumerate(lines): d.text(((w * S - fs.getlength(t)) / 2, i * lh), t, font=fs, fill=(231, 215, 179, 255))
+im.save(out + '/mail5-screenshot.png', optimize=True)
+print('screenshot', w, h)
