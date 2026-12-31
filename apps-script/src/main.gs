@@ -308,19 +308,23 @@ function sendTicketEmail_(cfg, r, to) {
   var gif = Utilities.newBlob(Utilities.base64Decode(qr.createDataURL(6, 0).split(',')[1]), 'image/gif', 'ticket-qr.gif');
   var site = String(cfg['Site link'] || ''); if (site && site.slice(-1) !== '/') site += '/';
   var esc = function (s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); };
-  // Lymm's poster (brand/mail7-*.jpg, made by tools/make-email-poster.py from their PDF), cut into slices so it holds together in every
-  // email app. The middle slice is a background behind the guest's own QR and name. The poster is the ticket guests
-  // screenshot, so it shows only the QR and the name; the message and the location are in the email body.
-  // Older emails use brand/mail4-*: keep those files so emails already sent still show.
+  // The NYE Marathon poster (the browser ticket's, brand/poster.jpg), cut into slices by tools/make-email-poster.py
+  // (brand/mail8-*.jpg) so it holds together in every email app. The middle slice of the QR row is a background behind
+  // the guest's own QR and name, on the left as on the browser ticket. The poster is the ticket guests screenshot, so it
+  // shows only the QR and the name; the message and the location are in the email body above it.
+  // Older emails use brand/mail2-*, mail4-* and mail5-*: keep those files so emails already sent still show.
   var B = site + 'brand/';
   // Lymm's message, shown as text above the poster.
+  // Lymm's message, word for word as momo gave it (31 Dec), shown as text above the ticket.
   var INTRO = 'You\'re in! Get ready for a night to remember.';
-  var LEAD = ['This is your official entrance ticket. Please have it screenshotted and ready upon arrival.',
-    'We ask you to please follow the guidelines below to ensure a smooth entry:'];
-  var RULES = ['Your barcode is unique and valid for one-time use only.', 'Present your barcode at the entrance gate.',
-    'A valid ID is required for entry.', 'Your ticket is personal and non-transferable.',
-    'Sharing the event location or your barcode with anyone else will result in automatic blacklisting.'];
-  var OUTRO = ['Respect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!', 'See you on the dance floor!'];
+  var LINES = ['This is your official entrance ticket. Please have it ready upon arrival and follow the guidelines below to ensure a smooth entry:',
+    'Your barcode is unique and valid for one-time use only. No barcode, no entrance',
+    'Present your barcode at the entrance gate.',
+    'A valid ID is required for entry.',
+    'Your ticket is personal and non-transferable.',
+    'Sharing the event location or your barcode with anyone else will result in automatic blacklisting.',
+    'Respect the space, enjoy the music, embrace the vibe, and most importantly, HAVE FUN!',
+    'See you on the dance floor!'];
   var LOCATION = 'https://maps.app.goo.gl/SXgK2C3LaxhaaQ9t5?g_st=ipc';
   var F = 'font-family:Helvetica,Arial,sans-serif;';
   var R = 'font-family:\'Arial Rounded MT Bold\',\'Trebuchet MS\',Helvetica,Arial,sans-serif;font-weight:bold;color:#c9af97;';
@@ -342,21 +346,19 @@ function sendTicketEmail_(cfg, r, to) {
       t.split(' ').map(function (w) { return '<span style="white-space:nowrap">' + w.split('').map(g).join('') + '</span>'; }).join(g(' ')) + '</div>';
   };
   // The QR row: widths of its three cells and their images (tools/make-email-poster.py).
-  var COLS = [200, 200, 200], ROWIMG = 'mail7';
+  var COLS = [60, 200, 340], ROWIMG = 'mail8';
   var img = function (f, w, h, alt) { return '<img src="' + B + f + '" width="' + w + '" height="' + h + '" alt="' + esc(alt || '') + '" style="display:block;width:' + w + 'px;height:' + h + 'px;border:0">'; };
   var html =
     '<div style="background:#0d0d0d;padding:0;margin:0">' +
     '<table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center" style="width:600px;background:#0d0d0d;border-collapse:collapse">' +
     '<tr><td colspan="3" style="padding:26px 24px 24px;' + F + 'color:#dccfb4;font-size:15px;line-height:1.55">' +
     '<div style="font-size:22px;font-weight:800;line-height:1.25;margin-bottom:12px">' + esc(INTRO) + ' &#129417;</div>' +
-    LEAD.map(function (t) { return '<div style="margin-bottom:12px">' + esc(t) + '</div>'; }).join('') +
-    '<ul style="margin:0 0 12px;padding:0 0 0 22px">' + RULES.map(function (t) { return '<li style="margin:0 0 6px">' + esc(t) + '</li>'; }).join('') + '</ul>' +
-    OUTRO.map(function (t) { return '<div style="margin-bottom:12px">' + esc(t) + '</div>'; }).join('') +
+    LINES.map(function (t) { return '<div style="margin-bottom:12px">' + esc(t) + '</div>'; }).join('') +
     '<div style="margin-top:18px"><b>Location:</b> <a href="' + LOCATION + '" style="color:#e7d7b3;word-break:break-all">' + esc(LOCATION) + '</a></div>' +
     '</td></tr>' +
     // The screenshot reminder in Lymm's font (an image, because email apps can't load fonts), just above the ticket.
     '<tr><td colspan="3" align="center" style="padding:6px 0 18px;line-height:0;text-align:center"><img src="' + B + 'mail5-screenshot.png" width="312" height="42" alt="SCREENSHOT THIS IMAGE, THERE MAY BE NO SIGNAL AT THE ENTRANCE" style="display:inline-block;width:312px;height:42px;border:0"></td></tr>' +
-    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail7-top.jpg', 600, 136, 'Lymm') + '</td></tr>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail8-top.jpg', 600, 370, 'Lymm NYE Marathon') + '</td></tr>' +
     // Every cell in this row is exactly 280px tall with no padding, so the three pieces line up in Gmail too.
     '<tr>' +
     '<td width="' + COLS[0] + '" height="280" valign="top" bgcolor="#151515" style="width:' + COLS[0] + 'px;height:280px;padding:0;line-height:0;font-size:0">' + img(ROWIMG + '-left.jpg', COLS[0], 280) + '</td>' +
@@ -367,12 +369,11 @@ function sendTicketEmail_(cfg, r, to) {
     '</td>' +
     '<td width="' + COLS[2] + '" height="280" valign="top" bgcolor="#151515" style="width:' + COLS[2] + 'px;height:280px;padding:0;line-height:0;font-size:0">' + img(ROWIMG + '-right.jpg', COLS[2], 280) + '</td>' +
     '</tr>' +
-    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail7-bottom.jpg', 600, 334) + '</td></tr>' +
+    '<tr><td colspan="3" style="padding:0;line-height:0">' + img('mail8-bottom.jpg', 600, 150) + '</td></tr>' +
     '<tr><td colspan="3" align="center" style="padding:16px 24px 24px;' + F + 'color:#a89d88;font-size:13px;line-height:1.5;text-align:center">' +
-    '<div style="line-height:0;margin-bottom:14px"><img src="' + B + 'mail4-onetime.png" width="169" height="18" alt="ONE TIME USE BARCODE" style="display:inline-block;width:169px;height:18px;border:0"></div>' +
     (link ? '<a href="' + link + '" style="color:#a89d88">Open your ticket in the browser</a>' : '') +
     '</td></tr></table></div>';
-  var plain = INTRO + '\n\n' + LEAD.join('\n\n') + '\n\n' + RULES.map(function (t) { return '* ' + t; }).join('\n') + '\n\n' + OUTRO.join('\n\n') + '\n\nLocation: ' + LOCATION + '\n\nScreenshot your ticket, there may be no signal at the entrance.\nYour entry code: ' + code + ' (one-time use)\n' + (link ? 'Your ticket: ' + link + '\n' : '');
+  var plain = INTRO + ' \uD83E\uDD89\n\n' + LINES.join('\n\n') + '\n\nLocation: ' + LOCATION + '\n\nScreenshot your ticket, there may be no signal at the entrance.\nYour entry code: ' + code + ' (one-time use)\n' + (link ? 'Your ticket: ' + link + '\n' : '');
   var opts = { htmlBody: html, inlineImages: { qr: gif }, name: cfg['Email sender name'] || 'Lymm' };
   var pdf = pdf_(cfg); if (pdf.blob) opts.attachments = [pdf.blob];
   if (cfg['Reply-to address']) opts.replyTo = cfg['Reply-to address'];
@@ -402,7 +403,7 @@ var PDF_;
 function pdf_(cfg) {
   if (PDF_) return PDF_;
   var link = String(cfg['PDF attachment'] || '').trim();
-  if (!link) return (PDF_ = { blob: null, warn: '' });
+  if (!link) { settingNote_('PDF attachment', ''); return (PDF_ = { blob: null, warn: '' }); }
   var m = link.match(/\/d\/([-\w]{20,})/) || link.match(/[?&]id=([-\w]{20,})/) || link.match(/^([-\w]{20,})$/);
   var warn = '';
   try {
