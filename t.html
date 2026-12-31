@@ -6,18 +6,19 @@
 <meta name="theme-color" content="#0d0d0d">
 <meta name="robots" content="noindex">
 <link rel="preload" href="brand/display.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="brand/poster.jpg" as="image">
+<link rel="preload" href="brand/mail6-full.jpg" as="image">
 <link rel="stylesheet" href="brand/brand.css">
 <title>Your ticket</title>
 <style>
   html, body { margin: 0; min-height: 100%; background: #0d0d0d; color: var(--paper); font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   .wrap { max-width: 480px; margin: 0 auto; }
-  /* The poster is the ticket. Positions are % of the artwork (1086 x 1448). */
-  .poster { position: relative; width: 100%; aspect-ratio: 1086 / 1448; background: #0d0d0d url("brand/poster.jpg") center / 100% 100% no-repeat; container-type: inline-size; }
-  .slot { position: absolute; left: 8.3%; width: 37%; display: flex; flex-direction: column; align-items: center; text-align: center; }
-  .qr { top: 61.6%; width: 27.5%; left: 13%; background: var(--paper); padding: 2.6cqw; box-sizing: border-box; box-shadow: 0 1.5cqw 4cqw rgba(0,0,0,.6); transform: rotate(-1.5deg); }
+  /* The poster is the ticket, the same one as in the email (tools/make-email-poster.py). Positions are % of the
+     artwork (600 x 1144); the QR and name sit in the vertical middle, as in the email. */
+  .poster { position: relative; width: 100%; aspect-ratio: 600 / 1144; background: #0d0d0d url("brand/mail6-full.jpg") center / 100% 100% no-repeat; container-type: inline-size; }
+  .slot { position: absolute; left: 0; width: 100%; display: flex; flex-direction: column; align-items: center; text-align: center; }
+  .qr { top: 41.9%; width: 25.2%; left: 37.4%; background: var(--paper); padding: 1.35cqw; box-sizing: border-box; }
   .qr svg { width: 100%; height: auto; display: block; }
-  .who { top: 83.6%; gap: .8cqw; }
+  .who { top: 56.1%; gap: .8cqw; }
   .name { font-family: var(--display); font-size: 4.6cqw; line-height: 1.05; color: var(--paper); text-shadow: .4cqw .5cqw 0 rgba(0,0,0,.8); }
   .name.long { font-size: 3.8cqw; }
   .code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 2.6cqw; letter-spacing: .5cqw; color: var(--paper-dim); }
