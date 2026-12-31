@@ -227,7 +227,8 @@ function sendWindow_(cfg) {
 
 // For the door: email the selected guests right now, whatever the date, even if they were emailed before.
 function sendSelectedNow() {
-  var ui = SpreadsheetApp.getUi(), cfg = settings_(), s = gate_().getActiveSheet(), rg = gate_().getActiveRange();
+  // The selection only exists on the spreadsheet the menu was clicked in, not on one opened by id (gate_()).
+  var ui = SpreadsheetApp.getUi(), cfg = settings_(), s = SpreadsheetApp.getActiveSheet(), rg = s.getActiveRange();
   if (s.getName() !== 'Guests' || !rg || rg.getRow() < 2) { ui.alert('Select the guest row(s) in the Guests tab first.'); return; }
   var problem = checkSender_(cfg); if (problem) { ui.alert(problem); return; }
   var first = rg.getRow(), rows = s.getRange(first, 1, rg.getNumRows(), GUEST_HEADERS.length).getValues();
